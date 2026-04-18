@@ -1,31 +1,42 @@
 """
 api/v1/tenant_chat.py
 ─────────────────────
-Multi-tenant chat endpoint with per-tenant system prompts and strict data isolation.
+Multi-tenant chat endpoint with two-level isolation: tenant + org.
 
-Each tenant is identified by the X-Agemem-Tenant-ID header. The endpoint:
-  1. Resolves tenant config from the file-based TenantRegistry
-  2. Gets or creates an isolated Orchestrator (own persist_dir, own corpus)
-  3. Swaps the pinned system message with the tenant's custom prompt
-  4. Runs the normal chat cycle (STM + LTM + tools)
+  Tenant   = Agent role (shared system prompt, configurable tools)
+  Org      = Customer isolation (private LTM, private corpus, private STM)
 
-Data isolation: each tenant gets a completely separate directory tree under
-agent_memory/tenants/{tenant_id} with its own STM, LTM, semantic DB, and corpus.
+Headers:
+  X-Agemem-Tenant-ID  — agent role (required)
+  X-Agemem-Org-ID     — customer isolation (optional, falls back to tenant_id)
+
+Path derivation:
+  agent_memory/tenants/{tenant_id}/{org_id}/
+  corpus/tenants/{tenant_id}/{org_id}/
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
+import re
+import tempfile
 import threading
 from collections import OrderedDict
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 
 from api.v1.schemas import (
     ChatRequest,
     ChatResponse,
+    CorpusSearchRequest,
+    CorpusSearchResponse,
+    CorpusSearchResult,
     Diagnostics,
+    DocumentInfo,
+    DocumentListResponse,
     MemoryOpDiag,
     StatusResponse,
     ToolCallDiag,
@@ -34,41 +45,62 @@ from api.v1.schemas import (
     LTMSearchResult,
 )
 from core.factory import OrchestratorFactory
+from core.yaml_config import load_config, merge_tool_config, resolve_tool_list
 from tenants.tenant_registry import get_registry, TenantNotFoundError
+from tools.corpus import (
+    grep_corpus,
+    ingest_document_to_corpus,
+    list_documents,
+)
 
 router = APIRouter(prefix="/tenant/chat", tags=["tenant-chat"])
 
-# ── Per-tenant Orchestrator registry (LRU, bounded) ────────────────────────────
+# ── Per-tenant/org Orchestrator registry (LRU, bounded) ─────────────────────────
 
-_MAX_TENANTS = 50
+_MAX_REGISTRY = 50
 _registry_lock = threading.Lock()
 _orch_registry: OrderedDict[str, "agents.orchestrator.Orchestrator"] = OrderedDict()
 
-# Track which tenants have had their system prompt set
-_prompt_set: set[str] = set()
+
+def _validate_id(value: str | None, header_name: str) -> str:
+    """Validate a header-based ID: non-empty, alphanumeric/dash/underscore, max 64 chars."""
+    if not value:
+        raise HTTPException(
+            status_code=401,
+            detail=f"{header_name} header is required",
+        )
+    if len(value) > 64:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{header_name} must be at most 64 characters",
+        )
+    if not all(c.isalnum() or c in "-_" for c in value):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid {header_name} format. Use alphanumeric, dash, or underscore only.",
+        )
+    return value
 
 
 def _validate_tenant_id(tenant_id: str | None) -> str:
-    if not tenant_id:
-        raise HTTPException(
-            status_code=401,
-            detail="X-Agemem-Tenant-ID header is required",
-        )
-    if not all(c.isalnum() or c in "-_" for c in tenant_id):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid X-Agemem-Tenant-ID format. Use alphanumeric, dash, or underscore only.",
-        )
+    return _validate_id(tenant_id, "X-Agemem-Tenant-ID")
+
+
+def _validate_org_id(org_id: str | None, tenant_id: str) -> str:
+    """Validate org_id header. Falls back to tenant_id for backward compatibility."""
+    if org_id:
+        return _validate_id(org_id, "X-Agemem-Org-ID")
     return tenant_id
 
 
-def _get_tenant_orchestrator(tenant_id: str):
-    """Get or create an Orchestrator for the given tenant (LRU eviction at capacity).
+def _get_tenant_orchestrator(tenant_id: str, org_id: str):
+    """Get or create an Orchestrator for the given tenant+org (LRU eviction at capacity).
 
-    Each tenant gets:
-    - Isolated persist_dir: agent_memory/tenants/{tenant_id}
-    - Custom system prompt loaded from tenant's designated file
-    - Full STM, LTM, and tool-calling capabilities
+    Each tenant+org pair gets:
+    - Isolated persist_dir: agent_memory/tenants/{tenant_id}/{org_id}
+    - Isolated corpus_dir: corpus/tenants/{tenant_id}/{org_id}
+    - Custom system prompt from tenant config
+    - Per-tenant tool overrides if configured
     """
     tenant_reg = get_registry()
 
@@ -77,19 +109,32 @@ def _get_tenant_orchestrator(tenant_id: str):
     except TenantNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
+    registry_key = f"{tenant_id}/{org_id}"
+
     with _registry_lock:
-        if tenant_id in _orch_registry:
-            _orch_registry.move_to_end(tenant_id)
-            return _orch_registry[tenant_id]
+        if registry_key in _orch_registry:
+            _orch_registry.move_to_end(registry_key)
+            return _orch_registry[registry_key]
 
         # Evict oldest if at capacity
-        if len(_orch_registry) >= _MAX_TENANTS:
-            evicted_id, _ = _orch_registry.popitem(last=False)
-            _prompt_set.discard(evicted_id)
+        if len(_orch_registry) >= _MAX_REGISTRY:
+            _orch_registry.popitem(last=False)
 
-        # Create isolated Orchestrator from YAML config with tenant-specific persist_dir
+        # Derive isolated paths
+        persist_dir = Path(f"agent_memory/tenants/{tenant_id}/{org_id}")
+        corpus_dir = Path(f"corpus/tenants/{tenant_id}/{org_id}")
+
+        # Resolve tools: merge tenant overrides with global config
+        global_cfg = load_config()
+        merged_tools_cfg = merge_tool_config(global_cfg.tools, tenant_config.tools)
+        global_cfg.tools = merged_tools_cfg
+        tools = resolve_tool_list(global_cfg)
+
+        # Create isolated Orchestrator
         orch = OrchestratorFactory.from_yaml(
-            persist_dir=tenant_config.persist_dir,
+            persist_dir=persist_dir,
+            corpus_path=corpus_dir,
+            tools_override=tools,
         )
 
         # Swap the pinned system message with tenant's custom prompt
@@ -102,9 +147,15 @@ def _get_tenant_orchestrator(tenant_id: str):
                 detail=f"Tenant system prompt not found: {e}",
             )
 
-        _orch_registry[tenant_id] = orch
-        _prompt_set.add(tenant_id)
+        _orch_registry[registry_key] = orch
         return orch
+
+
+def _get_org_corpus(tenant_id: str, org_id: str) -> Path:
+    """Get and ensure the corpus directory for a tenant+org pair."""
+    corpus_dir = Path(f"corpus/tenants/{tenant_id}/{org_id}")
+    corpus_dir.mkdir(parents=True, exist_ok=True)
+    return corpus_dir
 
 
 # ── Tenant Chat Endpoint ───────────────────────────────────────────────────────
@@ -114,10 +165,12 @@ def _get_tenant_orchestrator(tenant_id: str):
 async def tenant_chat(
     req: ChatRequest,
     tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
 ) -> ChatResponse:
-    """Send a message to the tenant's isolated Orchestrator."""
-    validated_id = _validate_tenant_id(tenant_id)
-    orch = _get_tenant_orchestrator(validated_id)
+    """Send a message to the tenant+org isolated Orchestrator."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    orch = _get_tenant_orchestrator(validated_tenant, validated_org)
 
     loop = asyncio.get_running_loop()
     response_text = await loop.run_in_executor(None, orch.chat, req.message)
@@ -161,11 +214,15 @@ async def tenant_chat(
 @router.get("/status", response_model=StatusResponse)
 def tenant_status(
     tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
 ) -> StatusResponse:
-    """Check whether an active session exists for the tenant."""
-    validated_id = _validate_tenant_id(tenant_id)
+    """Check whether an active session exists for the tenant+org."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    registry_key = f"{validated_tenant}/{validated_org}"
+
     with _registry_lock:
-        orch = _orch_registry.get(validated_id)
+        orch = _orch_registry.get(registry_key)
     if orch is None:
         return StatusResponse(active=False)
     stats = orch.stm_stats()
@@ -181,14 +238,15 @@ def tenant_status(
 @router.post("/clear")
 def tenant_clear(
     tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
 ) -> dict:
-    """Reset STM context for the tenant. LTM is retained."""
-    validated_id = _validate_tenant_id(tenant_id)
-    orch = _get_tenant_orchestrator(validated_id)
+    """Reset STM context for the tenant+org. LTM is retained."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    orch = _get_tenant_orchestrator(validated_tenant, validated_org)
 
-    # Clear STM, then re-inject the tenant's custom system prompt
     orch.reset_stm()
-    tenant_prompt = get_registry().load_system_prompt(validated_id)
+    tenant_prompt = get_registry().load_system_prompt(validated_tenant)
     orch._stm.update_pinned_system_message(tenant_prompt)
 
     return {"status": "ok", "message": "Tenant STM cleared. LTM retained."}
@@ -197,45 +255,38 @@ def tenant_clear(
 @router.post("/forget")
 def tenant_forget(
     tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
 ) -> dict:
-    """Wipe all LTM entries for the tenant."""
-    validated_id = _validate_tenant_id(tenant_id)
-    orch = _get_tenant_orchestrator(validated_id)
+    """Wipe all LTM entries for the tenant+org."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    orch = _get_tenant_orchestrator(validated_tenant, validated_org)
     orch.clear_ltm()
     return {"status": "ok", "message": "Tenant LTM wiped."}
 
 
-# ── Tenant LTM Search Endpoint ──────────────────────────────────────────────────
+# ── Tenant LTM Search Endpoints ───────────────────────────────────────────────
 
 
 @router.post("/memory/search", response_model=LTMSearchResponse)
 def tenant_ltm_search(
     req: LTMSearchRequest,
     tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
 ) -> LTMSearchResponse:
-    """
-    Search the tenant's Long-Term Memory for relevant entries.
+    """Search the tenant+org's Long-Term Memory for relevant entries."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    orch = _get_tenant_orchestrator(validated_tenant, validated_org)
 
-    This endpoint provides quick and accurate access to a tenant's own LTM,
-    returning ranked results based on semantic similarity (when enabled) or
-    keyword matching.
-
-    Each tenant's LTM is completely isolated — no cross-tenant data access.
-    """
-    validated_id = _validate_tenant_id(tenant_id)
-    orch = _get_tenant_orchestrator(validated_id)
-
-    # Search the tenant's LTM store
     results = orch._ltm.search(
         query=req.query,
         top_k=req.top_k,
         expand_query=req.expand_query,
     )
 
-    # Determine search type based on LTM configuration
     search_type = "semantic" if orch._ltm._semantic_enabled else "keyword"
 
-    # Convert results to response format
     search_results = [
         LTMSearchResult(
             entry_id=r.entry_id,
@@ -260,21 +311,16 @@ def tenant_ltm_search(
 @router.get("/memory", response_model=LTMSearchResponse)
 def tenant_ltm_list(
     tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
 ) -> LTMSearchResponse:
-    """
-    List all LTM entries for the tenant (full dump, no search).
+    """List all LTM entries for the tenant+org (full dump, no search)."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    orch = _get_tenant_orchestrator(validated_tenant, validated_org)
 
-    Returns all memories sorted by learning_score descending.
-    Use /memory/search for targeted queries.
-    """
-    validated_id = _validate_tenant_id(tenant_id)
-    orch = _get_tenant_orchestrator(validated_id)
-
-    # Get all entries sorted by learning_score
     entries = orch._ltm.all_entries()
     sorted_entries = sorted(entries, key=lambda e: e.learning_score, reverse=True)
 
-    # Convert to response format
     search_results = [
         LTMSearchResult(
             entry_id=e.entry_id,
@@ -291,6 +337,149 @@ def tenant_ltm_list(
     return LTMSearchResponse(
         results=search_results,
         total=len(search_results),
-        query="",  # Empty query indicates full list
+        query="",
         search_type="list",
     )
+
+
+# ── Tenant Corpus Endpoints ───────────────────────────────────────────────────
+
+
+@router.post("/corpus/upload")
+async def tenant_corpus_upload(
+    tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
+    file: UploadFile = File(...),
+    doc_type: str = "document",
+    labels: str = "generic",
+) -> dict:
+    """Upload a document to the tenant+org isolated corpus."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+
+    filename = file.filename or "unknown"
+    suffix = Path(filename).suffix.lower()
+
+    if suffix not in (".md", ".pdf", ".docx"):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported file type '{suffix}'. Only .md, .pdf, and .docx files are supported.",
+        )
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
+        try:
+            content = await file.read()
+            tmp_file.write(content)
+            tmp_file.flush()
+            tmp_path = tmp_file.name
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to save uploaded file: {e}",
+            )
+
+    corpus_dir = _get_org_corpus(validated_tenant, validated_org)
+
+    try:
+        result = ingest_document_to_corpus(
+            path=tmp_path,
+            target_corpus=corpus_dir,
+            doc_type=doc_type,
+            labels=labels,
+            original_filename=filename,
+        )
+
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+
+        if result.startswith("Error"):
+            raise HTTPException(status_code=500, detail=result)
+
+        doc_id_match = re.search(r"doc_id\s*[:=]\s*(\S+)", result)
+        doc_id = doc_id_match.group(1) if doc_id_match else None
+
+        return {
+            "success": True,
+            "doc_id": doc_id,
+            "filename": filename,
+            "tenant_id": validated_tenant,
+            "org_id": validated_org,
+            "message": result,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+        raise HTTPException(
+            status_code=500,
+            detail=f"Ingestion failed: {e}",
+        )
+
+
+@router.post("/corpus/search", response_model=CorpusSearchResponse)
+def tenant_corpus_search(
+    req: CorpusSearchRequest,
+    tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
+) -> CorpusSearchResponse:
+    """Search documents in the tenant+org isolated corpus."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    corpus_dir = _get_org_corpus(validated_tenant, validated_org)
+
+    result = grep_corpus(
+        pattern=req.query,
+        context_lines=3,
+        corpus_path=corpus_dir,
+    )
+
+    if not result or "No matches found" in result:
+        return CorpusSearchResponse(results=[], total=0, query=req.query)
+
+    lines = [line for line in result.split("\n") if line.strip()]
+    snippets = lines[:req.max_results]
+
+    search_results = [
+        CorpusSearchResult(
+            doc_id=f"hit-{i}",
+            snippet=snippet,
+            score=0.0,
+        )
+        for i, snippet in enumerate(snippets)
+    ]
+
+    return CorpusSearchResponse(
+        results=search_results,
+        total=len(search_results),
+        query=req.query,
+    )
+
+
+@router.get("/corpus/documents", response_model=DocumentListResponse)
+def tenant_corpus_list(
+    tenant_id: Annotated[str | None, Header(alias="X-Agemem-Tenant-ID")] = None,
+    org_id: Annotated[str | None, Header(alias="X-Agemem-Org-ID")] = None,
+) -> DocumentListResponse:
+    """List all documents in the tenant+org isolated corpus."""
+    validated_tenant = _validate_tenant_id(tenant_id)
+    validated_org = _validate_org_id(org_id, validated_tenant)
+    corpus_dir = _get_org_corpus(validated_tenant, validated_org)
+
+    import json as _json
+    raw = _json.loads(list_documents(corpus_path=corpus_dir))
+    docs = [
+        DocumentInfo(
+            doc_id=d["doc_id"],
+            title=d["title"],
+            type=d["type"],
+            date=d.get("date") or "",
+        )
+        for d in raw.get("documents", [])
+    ]
+    return DocumentListResponse(documents=docs, count=len(docs))

@@ -148,6 +148,7 @@ class Orchestrator:
         ltm_store: Optional[LTMStore] = None,
         stm_context: Optional[STMContext] = None,
         learning_scorer_llm: Optional[LLMClient] = None,
+        corpus_path: Optional[Path] = None,
     ) -> None:
         self._config = config
         self._llm = llm
@@ -270,13 +271,18 @@ class Orchestrator:
                 acronym_dict=getattr(self._config, 'QUERY_EXPANSION_ACRONYM_DICT', {}),
             )
 
-        # Derive per-user corpus path from persist_dir.
-        # Convention: persist_dir=agent_memory/users/X → corpus_path=corpus/users/X
+        # Derive corpus path: explicit override > tenant/users convention > None
         self._corpus_path = None
-        if self._persist_dir and "users" in self._persist_dir.parts:
+        if corpus_path:
+            self._corpus_path = corpus_path
+        elif self._persist_dir and "users" in self._persist_dir.parts:
             idx = self._persist_dir.parts.index("users")
             user_parts = self._persist_dir.parts[idx:]  # e.g. ("users", "alice")
             self._corpus_path = Path("corpus").joinpath(*user_parts)
+        elif self._persist_dir and "tenants" in self._persist_dir.parts:
+            idx = self._persist_dir.parts.index("tenants")
+            tenant_parts = self._persist_dir.parts[idx:]
+            self._corpus_path = Path("corpus").joinpath(*tenant_parts)
 
         # Tool executor - encapsulates all tool execution logic
         self._tool_executor = ToolExecutor(

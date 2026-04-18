@@ -121,6 +121,8 @@ class OrchestratorFactory:
         cls,
         yaml_path: Optional[Path] = None,
         persist_dir: Optional[Path] = None,
+        corpus_path: Optional[Path] = None,
+        tools_override: Optional[list[dict]] = None,
     ) -> Orchestrator:
         """Build an Orchestrator from a YAML config file.
 
@@ -133,6 +135,9 @@ class OrchestratorFactory:
                        or falls back to config.yaml in the project root.
             persist_dir: Optional override for persist_dir (e.g. per-user isolation).
                          If None, uses the value from the YAML config.
+            corpus_path: Explicit corpus directory override. If None, derived from
+                         persist_dir using the users/tenants convention.
+            tools_override: Custom tool list to use instead of YAML-resolved tools.
 
         Returns:
             Configured Orchestrator instance.
@@ -169,14 +174,15 @@ class OrchestratorFactory:
         overrides = to_config_overrides(cfg)
         config = cls._build_config(factory_config, resolved_persist, overrides)
 
-        # Resolve tools from YAML flags
-        tools = resolve_tool_list(cfg)
+        # Resolve tools: explicit override > YAML flags
+        tools = tools_override if tools_override is not None else resolve_tool_list(cfg)
 
         # Build orchestrator
         orch = Orchestrator(
             llm=main_llm,
             config=config,
             learning_scorer_llm=learning_scorer_llm,
+            corpus_path=corpus_path,
         )
         orch.set_tools(tools)
         return orch

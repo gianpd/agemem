@@ -217,6 +217,29 @@ class LTMSearchResponse(BaseModel):
 # ── Quick Chat Endpoints (stateless, low-latency) ──────────────────────────────
 
 
+class CorpusSearchRequest(BaseModel):
+    """Request body for tenant corpus search."""
+
+    query: str = Field(..., min_length=1, description="Search query string")
+    max_results: int = Field(default=10, ge=1, le=100, description="Maximum results to return")
+
+
+class CorpusSearchResult(BaseModel):
+    """A single corpus search result."""
+
+    doc_id: str = Field(description="Document identifier")
+    snippet: str = Field(description="Matching text snippet")
+    score: float = Field(default=0.0, description="Relevance score")
+
+
+class CorpusSearchResponse(BaseModel):
+    """Response body for tenant corpus search."""
+
+    results: list[CorpusSearchResult] = Field(default_factory=list)
+    total: int
+    query: str
+
+
 class QuickContextMessage(BaseModel):
     """A single message in the client-provided context for quick chat."""
 

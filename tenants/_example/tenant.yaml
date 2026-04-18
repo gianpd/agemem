@@ -1,3 +1,8 @@
 name: "Example Tenant"
 system_prompt_path: "system-prompt.md"
-persist_dir: null              # null → agent_memory/tenants/example-tenant
+# persist_dir removed — derived per-request as agent_memory/tenants/{tenant_id}/{org_id}
+# tools:                          # Optional per-tenant tool overrides
+#   web_search: false
+#   browser: false
+#   corpus: true
+#   introspection: true

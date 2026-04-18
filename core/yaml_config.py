@@ -354,6 +354,23 @@ def to_config_overrides(cfg: AgememYAMLConfig) -> dict[str, Any]:
     return overrides
 
 
+def merge_tool_config(global_tools: ToolsSection, tenant_overrides: dict[str, bool] | None) -> ToolsSection:
+    """Merge global tool config with tenant-specific overrides.
+
+    Tenant values take precedence when specified.
+    """
+    if not tenant_overrides:
+        return global_tools
+
+    merged = ToolsSection(
+        web_search=tenant_overrides.get("web_search", global_tools.web_search),
+        browser=tenant_overrides.get("browser", global_tools.browser),
+        corpus=tenant_overrides.get("corpus", global_tools.corpus),
+        introspection=tenant_overrides.get("introspection", global_tools.introspection),
+    )
+    return merged
+
+
 def resolve_tool_list(cfg: AgememYAMLConfig) -> list[dict]:
     """Assemble the tool list based on YAML tool flags."""
     result: list[dict] = []

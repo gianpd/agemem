@@ -24,6 +24,8 @@ Path structure (current):
 ├── corpus/tenants/{tenant_id}/  ← NOT IMPLEMENTED (path derivation missing)
 ```
 
+**Tool configuration:** Currently, all tenants share the same tool set from global `config.yaml`. There is no per-tenant tool override capability. A tenant that should only have document search capabilities cannot disable web search tools—it inherits whatever is configured globally.
+
 ### Concrete Failure
 
 The `example-tenant` tenant has:
@@ -61,10 +63,86 @@ Path structure (proposed):
 
 | Layer | Scope | Purpose | Shared? |
 |-------|-------|---------|---------|
-| Tenant | Global | Agent role definition (system prompt, tools) | Yes (same role for all customers) |
+| Tenant | Global | Agent role definition (system prompt, tools) | Partially (same role, configurable tools) |
 | Org | Tenant-specific | Customer data isolation | No (private per customer) |
 
 **Analogy:** Tenant = SaaS product tier, Org = Individual customer account.
+
+### 6. Per-Tenant Tool Selection
+
+Tenants can optionally override the global tool configuration. This enables different agent roles with different capabilities while sharing the same base infrastructure.
+
+**Default behavior:** If no tenant-specific tool config exists, use global `config.yaml` tools.
+
+**Override behavior:** Tenant config can enable/disable specific tool groups.
+
+```yaml
+# tenants/example-tenant/tenant.yaml
+name: "Example Tenant - Labor Tracking"
+system_prompt_path: "system-prompt.md"
+tools:
+  web_search: false      # Disable web access for this tenant
+  browser: false
+  corpus: true           # Enable document management
+  introspection: true    # Enable LTM self-management
+```
+
+**Implementation in `tenant_chat.py`:**
+
+```python
+def _get_tenant_orchestrator(tenant_id: str, org_id: str):
+    tenant_config = tenant_reg.get(tenant_id)
+    global_cfg = load_yaml_config()
+
+    # Merge tool configs: tenant override takes precedence
+    tool_cfg = merge_tool_config(global_cfg.tools, tenant_config.tools)
+
+    tools = resolve_tool_list(tool_cfg)
+
+    orch = OrchestratorFactory.from_yaml(
+        persist_dir=persist_dir,
+        corpus_path=corpus_dir,
+        tools_override=tools,  # NEW: explicit tool list
+    )
+    # ...
+```
+
+**Tool configuration merge logic (`core/yaml_config.py`):**
+
+```python
+def merge_tool_config(global_tools: dict, tenant_tools: dict | None) -> dict:
+    """
+    Merge global and tenant tool configurations.
+    Tenant config takes precedence when specified.
+    """
+    if tenant_tools is None:
+        return global_tools
+
+    merged = global_tools.copy()
+    for tool_name, enabled in tenant_tools.items():
+        if tool_name in merged:
+            merged[tool_name] = enabled
+    return merged
+```
+
+**Tool groups available for configuration:**
+
+| Tool Group | Tools Included | Default |
+|------------|----------------|---------|
+| `web_search` | `web_search`, `fetch_url` | `true` |
+| `browser` | `browser_click`, `browser_scroll`, `browser_type`, `browser_navigate`, `browser_screenshot` | `false` |
+| `corpus` | `list_documents`, `search_metadata`, `get_document`, `ingest_document` | `true` |
+| `introspection` | `ltm_search`, `ltm_add`, `ltm_update`, `ltm_delete` | `true` |
+
+**System prompt awareness:**
+
+When tools are disabled, the system prompt should not reference them. The prompt registry loads `main-system.md` which contains tool instructions. Two approaches:
+
+1. **Static prompt + tool filtering:** Keep the full system prompt; the agent simply won't have access to disabled tools. The model will not use what it cannot call.
+
+2. **Dynamic prompt sections:** Conditionally include tool-specific instructions based on enabled tools. This reduces prompt size and avoids confusing the agent with unavailable capabilities.
+
+Recommended: Start with approach 1 (simpler), migrate to 2 if prompt size becomes an issue.
 
 ---
 
@@ -248,12 +326,14 @@ No cross-org queries possible because:
 
 | File | Change |
 |------|--------|
-| `tenants/tenant_registry.py` | Remove `persist_dir` from TenantConfig |
-| `api/v1/tenant_chat.py` | Add org_id validation, derive paths, add corpus endpoints |
+| `tenants/tenant_registry.py` | Remove `persist_dir` from TenantConfig, add `tools` field |
+| `api/v1/tenant_chat.py` | Add org_id validation, derive paths, add corpus endpoints, merge tool configs |
 | `api/v1/schemas.py` | Add CorpusSearchRequest, CorpusSearchResponse schemas |
 | `api/v1/router.py` | Register new tenant corpus endpoints |
-| `agents/orchestrator.py` | Accept explicit corpus_path parameter |
+| `agents/orchestrator.py` | Accept explicit corpus_path parameter, accept tools_override |
+| `core/yaml_config.py` | Add `merge_tool_config()` function, update `resolve_tool_list()` |
 | `tools/corpus.py` | Ensure corpus_path is always set for tenant mode |
+| `config.yaml` | Document tool configuration options |
 
 ---
 
@@ -261,5 +341,6 @@ No cross-org queries possible because:
 
 1. **Isolation verified:** Two orgs using same tenant cannot see each other's data
 2. **Corpus works:** Upload/search/list documents per org works correctly
-3. **Backward compatible:** Existing single-org usage continues working during migration
-4. **Production ready:** External client can call endpoint with tenant_id + org_id and get isolated agent instance
+3. **Tool config works:** Tenant with disabled web_search cannot call web_search tool
+4. **Backward compatible:** Existing single-org usage continues working during migration
+5. **Production ready:** External client can call endpoint with tenant_id + org_id and get isolated agent instance with correct tool set

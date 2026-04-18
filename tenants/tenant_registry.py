@@ -4,7 +4,7 @@ tenants/tenant_registry.py
 File-based tenant registry for multi-tenant API isolation.
 
 Each tenant is a directory under `tenants/` containing:
-  - tenant.yaml: name, system_prompt_path, persist_dir
+  - tenant.yaml: name, system_prompt_path, tools (optional)
   - system-prompt.md (or any file referenced by system_prompt_path)
 
 Usage:
@@ -30,7 +30,7 @@ class TenantConfig:
     tenant_id: str
     name: str
     system_prompt_path: Path
-    persist_dir: Path
+    tools: dict[str, bool] | None = None
 
 
 class TenantNotFoundError(Exception):
@@ -79,18 +79,14 @@ class TenantRegistry:
         prompt_rel = raw.get("system_prompt_path", "system-prompt.md")
         prompt_path = (tenant_dir / prompt_rel).resolve()
 
-        # persist_dir: explicit or default to agent_memory/tenants/{tenant_id}
-        persist_str = raw.get("persist_dir")
-        if persist_str:
-            persist_dir = Path(persist_str)
-        else:
-            persist_dir = Path(f"agent_memory/tenants/{tenant_id}")
+        # tools: optional per-tenant tool overrides
+        tools = raw.get("tools")
 
         self._cache[tenant_id] = TenantConfig(
             tenant_id=tenant_id,
             name=raw.get("name", tenant_id),
             system_prompt_path=prompt_path,
-            persist_dir=persist_dir,
+            tools=tools,
         )
 
     def get(self, tenant_id: str) -> TenantConfig:
