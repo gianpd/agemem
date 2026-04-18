@@ -183,7 +183,7 @@
   # "What does the document say about CIG codes?" → triggers grep_corpus
   # "List my construction documents" → triggers list_documents
 
-  The corpus lives in /home/jaco/develops/agemem/corpus/ (defined in core/config.py), and the tools are registered in the main orchestrator so the agent can invoke them
+  The corpus lives in /opt/agemem/corpus/ (defined in core/config.py), and the tools are registered in the main orchestrator so the agent can invoke them
   automatically based on your questions.
 
   Python API

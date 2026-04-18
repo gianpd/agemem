@@ -15,9 +15,16 @@ dependencies = [
     "numpy>=1.24.0",
     "beautifulsoup4>=4.12.0",
     "playwright>=1.58.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.25.0",
+]
 ingest = [
     "docling>=2.0.0",
     "gliner>=0.2.0",
@@ -27,6 +34,7 @@ ingest = [
 
 [project.scripts]
 agemem = "main:main"
+agemem-api = "api.app:run"
 
 [build-system]
 requires = ["hatchling"]

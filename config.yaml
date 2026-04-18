@@ -1,0 +1,74 @@
+# ─────────────────────────────────────────────────────────────
+# Agemem API Configuration
+# Single source of truth for API and Orchestrator startup.
+#
+# Usage:
+#   AGEMEM_CONFIG=config.yaml uv run python -m api.app
+#   ./start_server.sh --config config.yaml
+#
+# Null values fall back to environment variables (.env).
+# ─────────────────────────────────────────────────────────────
+
+server:
+  host: "0.0.0.0"
+  port: 8010
+  cors_origins: ["*"]
+  reload: false
+
+llm:
+  base_url: "https://openrouter.ai/api"
+  model: "google/gemini-3-flash-preview"
+  max_tokens: 12324
+  temperature: 1
+  api_key: null          # → API_KEY / OPENAI_API_KEY env
+  timeout: 300.0
+
+learning_scorer:
+  enabled: true
+  base_url: "https://openrouter.ai/api"
+  model: "google/gemini-3-flash-preview"
+  api_key: null          # → LEARNING_SCORER_API_KEY / OPENROUTER_API_KEY env
+  max_tokens: 1024
+  temperature: 1
+
+tools:
+  web_search: true       # web_search + fetch_url
+  browser: false          # browser_click, browser_scroll, etc.
+  corpus: true           # list_documents, search_metadata, etc.
+  introspection: true    # LTM self-management tools
+
+memory:
+  persist_dir: "agent_memory"
+  stm_token_limit: 6000
+
+  # Semantic search (vector embeddings for LTM)
+  enable_semantic_search: true
+  semantic_embedding_model: "Qwen/Qwen3-Embedding-0.6B"
+  semantic_embedding_dim: 1024
+
+  # Query expansion for LTM retrieval
+  enable_query_expansion: false
+  query_expansion_n_variants: 3
+
+  # Learning-score cadence
+  learning_score_prompt_every_n: 3
+  trigger_every_n_turns: 5
+
+  # LTM deduplication
+  ltm_dedup_threshold: 0.7
+
+search:
+  uwot_enabled: true
+  uwot_service_url: "http://localhost:8001"
+  uwot_api_key: null     # → UWOT_API_KEY env
+  fetch_only_mentioned_urls: true
+  web_search_max_results: 5
+
+browser:
+  cdp_endpoint: ""       # e.g. "http://localhost:9222"
+  connect_over_cdp: false
+
+tenants:
+  enabled: true
+  dir: "tenants"              # directory containing tenant subdirectories
+  max_per_registry: 50        # max cached tenant orchestrators

@@ -107,6 +107,146 @@ class TestIngestEndpoint:
         assert resp.status_code == 422
 
 
+class TestDocumentsUploadEndpoint:
+    """Tests for /api/v1/documents/upload endpoint (supports .docx)."""
+
+    def test_missing_user_id_header_returns_401(self, client):
+        resp = client.post(
+            "/api/v1/documents/upload",
+            files={"file": ("test.md", b"# Test content")},
+        )
+        assert resp.status_code == 401
+        assert "X-Agemem-User-ID" in resp.json()["detail"]
+
+    def test_invalid_user_id_returns_400(self, client):
+        resp = client.post(
+            "/api/v1/documents/upload",
+            headers={"X-Agemem-User-ID": "user@invalid"},
+            files={"file": ("test.md", b"# Test content")},
+        )
+        assert resp.status_code == 400
+        assert "Invalid" in resp.json()["detail"]
+
+    def test_unsupported_file_type_returns_422(self, client):
+        resp = client.post(
+            "/api/v1/documents/upload",
+            headers={"X-Agemem-User-ID": "test_user"},
+            files={"file": ("test.txt", b"plain text")},
+        )
+        assert resp.status_code == 422
+        assert "unsupported" in resp.json()["detail"].lower()
+
+    @patch("api.v1.documents.ingest_document_to_corpus")
+    def test_successful_md_upload(self, mock_ingest, client):
+        mock_ingest.return_value = "Successfully ingested markdown. doc_id: test_abc123"
+
+        resp = client.post(
+            "/api/v1/documents/upload",
+            headers={"X-Agemem-User-ID": "test_user"},
+            files={"file": ("document.md", b"# Test document\n\nSome content here.")},
+            data={"doc_type": "report", "labels": "generic"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["success"] is True
+        assert body["doc_id"] == "test_abc123"
+        assert body["filename"] == "document.md"
+
+    @patch("api.v1.documents.ingest_document_to_corpus")
+    def test_successful_pdf_upload(self, mock_ingest, client):
+        mock_ingest.return_value = "Successfully ingested PDF. doc_id: report_xyz789"
+
+        resp = client.post(
+            "/api/v1/documents/upload",
+            headers={"X-Agemem-User-ID": "test_user"},
+            files={"file": ("report.pdf", b"%PDF-1.4 fake pdf content")},
+            data={"doc_type": "contract", "labels": "legal"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["success"] is True
+        assert body["doc_id"] == "report_xyz789"
+        assert body["filename"] == "report.pdf"
+
+    @patch("api.v1.documents.ingest_document_to_corpus")
+    def test_successful_docx_upload(self, mock_ingest, client):
+        """Test DOCX file upload - this endpoint supports .docx files."""
+        # Minimal valid DOCX file structure (PK zip header for Office Open XML)
+        # DOCX files are ZIP archives containing XML content
+        import zipfile
+        import io
+
+        # Create a minimal valid DOCX in-memory
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            # Required DOCX structure: [Content_Types].xml
+            zf.writestr(
+                "[Content_Types].xml",
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>""",
+            )
+            # word/document.xml - the main document content
+            zf.writestr(
+                "word/document.xml",
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body><w:p><w:r><w:t>Test DOCX content for unit test</w:t></w:r></w:p></w:body>
+</w:document>""",
+            )
+            # _rels/.rels - package relationships
+            zf.writestr(
+                "_rels/.rels",
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>""",
+            )
+            # word/_rels/document.xml.rels - document relationships
+            zf.writestr(
+                "word/_rels/document.xml.rels",
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+</Relationships>""",
+            )
+        docx_bytes = buf.getvalue()
+
+        mock_ingest.return_value = "Successfully ingested DOCX. doc_id: docx_test123"
+
+        resp = client.post(
+            "/api/v1/documents/upload",
+            headers={"X-Agemem-User-ID": "test_user"},
+            files={"file": ("test_document.docx", docx_bytes)},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["success"] is True
+        assert body["doc_id"] == "docx_test123"
+        assert body["filename"] == "test_document.docx"
+        # Verify the ingest function was called
+        mock_ingest.assert_called_once()
+        call_kwargs = mock_ingest.call_args.kwargs
+        # Note: endpoint uses default values for doc_type/labels (no Form() annotation)
+        assert call_kwargs["doc_type"] == "document"
+        assert call_kwargs["labels"] == "generic"
+        assert call_kwargs["original_filename"] == "test_document.docx"
+
+    @patch("api.v1.documents.ingest_document_to_corpus")
+    def test_upload_error_returns_500(self, mock_ingest, client):
+        mock_ingest.return_value = "Error: ingestion failed"
+
+        resp = client.post(
+            "/api/v1/documents/upload",
+            headers={"X-Agemem-User-ID": "test_user"},
+            files={"file": ("test.md", b"content")},
+        )
+        assert resp.status_code == 500
+        assert "Error" in resp.json()["detail"]
+
+
 # ── POST /api/v1/retrieval/upload ─────────────────────────────────────────────
 
 class TestUploadEndpoint:

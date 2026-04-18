@@ -1,0 +1,3 @@
+name: "Example Tenant"
+system_prompt_path: "system-prompt.md"
+persist_dir: null              # null → agent_memory/tenants/example-tenant

@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agemem</title>
+<script src="marked.min.js"></script>
+<style>
+:root {
+  --bg-0: #0d0d0d;
+  --bg-1: #1a1a1a;
+  --bg-2: #262626;
+  --bg-3: #333333;
+  --text-0: rgba(255,255,255,0.95);
+  --text-1: rgba(255,255,255,0.7);
+  --text-2: rgba(255,255,255,0.45);
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --green: #22c55e;
+  --red: #ef4444;
+  --yellow: #eab308;
+  --border: rgba(255,255,255,0.08);
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg-0: #f5f5f5; --bg-1: #ffffff; --bg-2: #f0f0f0; --bg-3: #e5e5e5;
+    --text-0: rgba(0,0,0,0.9); --text-1: rgba(0,0,0,0.65); --text-2: rgba(0,0,0,0.4);
+    --border: rgba(0,0,0,0.1);
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font); background: var(--bg-0); color: var(--text-0);
+  height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+}
+/* Header */
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px; border-bottom: 1px solid var(--border);
+  background: var(--bg-1); flex-shrink: 0;
+}
+.header-left { display: flex; align-items: center; gap: 10px; }
+.header-title { font-size: 16px; font-weight: 700; }
+.header-actions { display: flex; gap: 6px; }
+.btn {
+  padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg-2); color: var(--text-1); font-size: 13px; cursor: pointer;
+  font-family: var(--font); transition: all 0.15s;
+}
+.btn:hover { background: var(--bg-3); color: var(--text-0); }
+.btn.danger { color: var(--red); border-color: rgba(239,68,68,0.3); }
+.btn.danger:hover { background: rgba(239,68,68,0.1); }
+.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Chat area */
+.chat-area {
+  flex: 1; overflow-y: auto; padding: 20px; display: flex;
+  flex-direction: column; gap: 16px;
+}
+.message {
+  max-width: 85%; padding: 12px 16px; border-radius: 12px; line-height: 1.6;
+  font-size: 14px; word-wrap: break-word;
+}
+.message.user {
+  align-self: flex-end; background: var(--accent); color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.message.assistant {
+  align-self: flex-start; background: var(--bg-2); border-bottom-left-radius: 4px;
+}
+.message.assistant p { margin-bottom: 8px; }
+.message.assistant p:last-child { margin-bottom: 0; }
+.message.assistant code {
+  background: var(--bg-3); padding: 2px 6px; border-radius: 4px;
+  font-family: var(--mono); font-size: 13px;
+}
+.message.assistant pre {
+  background: var(--bg-0); padding: 12px; border-radius: 8px;
+  overflow-x: auto; margin: 8px 0;
+}
+.message.assistant pre code { background: none; padding: 0; }
+.message.system-msg {
+  align-self: center; background: var(--bg-2); color: var(--text-1);
+  font-size: 13px; padding: 8px 16px; border-radius: 20px;
+}
+.message.error {
+  align-self: center; background: rgba(239,68,68,0.1); color: var(--red);
+  font-size: 13px; padding: 8px 16px; border-radius: 8px;
+}
+
+/* Diagnostics bar */
+.diag {
+  align-self: flex-start; max-width: 85%; padding: 10px 14px;
+  border-radius: 8px; background: var(--bg-1); border: 1px solid var(--border);
+  font-size: 12px; color: var(--text-2); line-height: 1.8;
+}
+.diag-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.diag-item { display: flex; align-items: center; gap: 4px; }
+.diag-bar {
+  width: 60px; height: 6px; background: var(--bg-3); border-radius: 3px;
+  overflow: hidden; display: inline-block;
+}
+.diag-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+.diag-tools { margin-top: 4px; }
+.diag-tool { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; }
+.diag-tool .ok { color: var(--green); }
+.diag-tool .fail { color: var(--red); }
+.diag-learning { margin-top: 2px; }
+
+/* Input area */
+.input-area {
+  padding: 12px 20px 16px; border-top: 1px solid var(--border);
+  background: var(--bg-1); flex-shrink: 0;
+}
+.input-row { display: flex; gap: 8px; align-items: flex-end; }
+.input-row textarea {
+  flex: 1; resize: none; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg-2); color: var(--text-0);
+  font-family: var(--font); font-size: 14px; outline: none;
+  min-height: 42px; max-height: 150px; line-height: 1.5;
+}
+.input-row textarea:focus { border-color: var(--accent); }
+.input-row textarea::placeholder { color: var(--text-2); }
+.send-btn {
+  padding: 10px 20px; border-radius: 10px; border: none;
+  background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
+  cursor: pointer; font-family: var(--font); transition: all 0.15s;
+  height: 42px; flex-shrink: 0;
+}
+.send-btn:hover { background: var(--accent-hover); }
+.send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Drop zone */
+.drop-zone {
+  margin-top: 8px; padding: 14px; border: 2px dashed var(--border);
+  border-radius: 10px; text-align: center; color: var(--text-2); font-size: 13px;
+  cursor: pointer; transition: all 0.2s;
+}
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--accent); color: var(--accent); background: rgba(59,130,246,0.05);
+}
+.drop-zone input[type="file"] { display: none; }
+
+/* Upload status */
+.upload-status {
+  margin-top: 6px; font-size: 13px; padding: 8px 12px; border-radius: 8px;
+  display: none;
+}
+.upload-status.success { display: block; background: rgba(34,197,94,0.1); color: var(--green); }
+.upload-status.error { display: block; background: rgba(239,68,68,0.1); color: var(--red); }
+
+/* Loading spinner */
+.loading { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.spinner {
+  width: 16px; height: 16px; border: 2px solid var(--border);
+  border-top-color: var(--accent); border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Corpus sidebar */
+.corpus-sidebar {
+  position: fixed; top: 0; left: -320px; width: 300px; height: 100vh;
+  background: var(--bg-1); border-right: 1px solid var(--border);
+  transition: left 0.25s ease; z-index: 100; display: flex;
+  flex-direction: column; overflow: hidden;
+}
+.corpus-sidebar.open { left: 0; }
+.corpus-sidebar-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.corpus-sidebar-title { font-size: 14px; font-weight: 600; }
+.corpus-sidebar-close {
+  background: none; border: none; color: var(--text-2); font-size: 18px;
+  cursor: pointer; padding: 4px; line-height: 1;
+}
+.corpus-sidebar-close:hover { color: var(--text-0); }
+.corpus-sidebar-list {
+  flex: 1; overflow-y: auto; padding: 8px;
+}
+.corpus-doc {
+  padding: 10px 12px; border-radius: 8px; cursor: pointer;
+  margin-bottom: 4px; transition: background 0.15s;
+}
+.corpus-doc:hover { background: var(--bg-2); }
+.corpus-doc-title { font-size: 13px; font-weight: 500; margin-bottom: 2px; word-break: break-word; }
+.corpus-doc-meta { font-size: 11px; color: var(--text-2); display: flex; gap: 8px; }
+.corpus-doc-type {
+  display: inline-block; padding: 1px 6px; border-radius: 4px;
+  background: var(--bg-3); font-size: 10px; text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.corpus-sidebar-empty {
+  padding: 20px 16px; color: var(--text-2); font-size: 13px; text-align: center;
+}
+.corpus-sidebar-footer {
+  padding: 10px 16px; border-top: 1px solid var(--border); flex-shrink: 0;
+}
+.corpus-sidebar-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+  z-index: 99; display: none;
+}
+.corpus-sidebar-overlay.open { display: block; }
+
+/* Settings panel */
+.settings-panel {
+  position: fixed; top: 0; right: -360px; width: 340px; height: 100vh;
+  background: var(--bg-1); border-left: 1px solid var(--border);
+  padding: 20px; transition: right 0.25s ease; z-index: 100;
+  overflow-y: auto;
+}
+.settings-panel.open { right: 0; }
+.settings-title { font-size: 16px; font-weight: 600; margin-bottom: 20px; }
+.settings-field { margin-bottom: 16px; }
+.settings-field label {
+  display: block; font-size: 12px; color: var(--text-2);
+  margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.settings-field input {
+  width: 100%; padding: 8px 10px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg-2); color: var(--text-0);
+  font-family: var(--font); font-size: 13px; outline: none;
+}
+.settings-field input:focus { border-color: var(--accent); }
+.settings-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+  z-index: 99; display: none;
+}
+.settings-overlay.open { display: block; }
+
+/* Memory modal */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+  z-index: 200; display: none; align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--bg-1); border-radius: 12px; border: 1px solid var(--border);
+  max-width: 600px; width: 90%; max-height: 70vh; overflow-y: auto;
+  padding: 20px;
+}
+.modal h2 { font-size: 16px; margin-bottom: 16px; }
+.modal-entry {
+  padding: 8px 0; border-bottom: 1px solid var(--border);
+  font-size: 13px; line-height: 1.5;
+}
+.modal-entry:last-child { border-bottom: none; }
+.modal-entry-id { color: var(--text-2); font-family: var(--mono); font-size: 11px; }
+.modal-entry-score { color: var(--accent); font-size: 12px; }
+.modal-close { margin-top: 16px; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-title">Agemem</div>
+    <button class="btn" id="corpusBtn" title="Show corpus documents">Corpus</button>
+  </div>
+  <div class="header-actions">
+    <button class="btn" id="toolsBtn" title="List available tools">Tools</button>
+    <button class="btn" id="statsBtn" title="Show STM stats">Stats</button>
+    <button class="btn" id="memoryBtn" title="Inspect LTM">Memory</button>
+    <button class="btn danger" id="clearBtn" title="Reset STM context">Clear</button>
+    <button class="btn danger" id="forgetBtn" title="Wipe all LTM entries">Forget</button>
+    <button class="btn" id="settingsBtn" title="Settings">&#9881;</button>
+  </div>
+</div>
+
+<!-- Chat messages -->
+<div class="chat-area" id="chatArea"></div>
+
+<!-- Input area -->
+<div class="input-area">
+  <div class="input-row">
+    <textarea id="msgInput" placeholder="Type a message..." rows="1"></textarea>
+    <button class="send-btn" id="sendBtn">Send</button>
+  </div>
+  <div class="drop-zone" id="dropZone">
+    Drop files here or click to upload
+    <input type="file" id="fileInput" accept=".md,.pdf">
+  </div>
+  <div class="upload-status" id="uploadStatus"></div>
+</div>
+
+<!-- Corpus sidebar -->
+<div class="corpus-sidebar-overlay" id="corpusOverlay"></div>
+<div class="corpus-sidebar" id="corpusSidebar">
+  <div class="corpus-sidebar-header">
+    <div class="corpus-sidebar-title">Corpus <span id="corpusCount" style="color:var(--text-2);font-weight:400"></span></div>
+    <button class="corpus-sidebar-close" id="corpusCloseBtn">&times;</button>
+  </div>
+  <div class="corpus-sidebar-list" id="corpusList"></div>
+  <div class="corpus-sidebar-footer">
+    <button class="btn" id="corpusRefreshBtn" style="width:100%">Refresh</button>
+  </div>
+</div>
+
+<!-- Settings panel -->
+<div class="settings-overlay" id="settingsOverlay"></div>
+<div class="settings-panel" id="settingsPanel">
+  <div class="settings-title">Settings</div>
+  <div class="settings-field">
+    <label>Agemem API URL</label>
+    <input type="text" id="apiUrlInput" value="http://localhost:8010">
+  </div>
+  <div class="settings-field">
+    <label>User ID</label>
+    <input type="text" id="userIdInput" value="default-user">
+  </div>
+  <button class="btn primary" id="saveSettingsBtn" style="width:100%;margin-top:8px;">Save</button>
+</div>
+
+<!-- Memory modal -->
+<div class="modal-overlay" id="memoryModal">
+  <div class="modal">
+    <h2>LTM Entries</h2>
+    <div id="memoryContent"></div>
+    <button class="btn modal-close" id="memoryCloseBtn">Close</button>
+  </div>
+</div>
+
+<!-- Stats modal -->
+<div class="modal-overlay" id="statsModal">
+  <div class="modal">
+    <h2>STM Stats</h2>
+    <div id="statsContent"></div>
+    <button class="btn modal-close" id="statsCloseBtn">Close</button>
+  </div>
+</div>
+
+<!-- Tools modal -->
+<div class="modal-overlay" id="toolsModal">
+  <div class="modal">
+    <h2>Available Tools</h2>
+    <div id="toolsContent"></div>
+    <button class="btn modal-close" id="toolsCloseBtn">Close</button>
+  </div>
+</div>
+
+<script>
+// ── Configuration ─────────────────────────────────────────────────────────────
+let API_URL = localStorage.getItem("agemem_api_url") || "http://localhost:8010";
+let USER_ID = localStorage.getItem("agemem_user_id") || "default-user";
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+const chatArea = document.getElementById("chatArea");
+const msgInput = document.getElementById("msgInput");
+const sendBtn = document.getElementById("sendBtn");
+const dropZone = document.getElementById("dropZone");
+const fileInput = document.getElementById("fileInput");
+const uploadStatus = document.getElementById("uploadStatus");
+const settingsPanel = document.getElementById("settingsPanel");
+const settingsOverlay = document.getElementById("settingsOverlay");
+const settingsBtn = document.getElementById("settingsBtn");
+const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+const apiUrlInput = document.getElementById("apiUrlInput");
+const userIdInput = document.getElementById("userIdInput");
+const clearBtn = document.getElementById("clearBtn");
+const forgetBtn = document.getElementById("forgetBtn");
+const memoryBtn = document.getElementById("memoryBtn");
+const memoryModal = document.getElementById("memoryModal");
+const memoryContent = document.getElementById("memoryContent");
+const memoryCloseBtn = document.getElementById("memoryCloseBtn");
+const statsBtn = document.getElementById("statsBtn");
+const statsModal = document.getElementById("statsModal");
+const statsContent = document.getElementById("statsContent");
+const statsCloseBtn = document.getElementById("statsCloseBtn");
+const toolsBtn = document.getElementById("toolsBtn");
+const toolsModal = document.getElementById("toolsModal");
+const toolsContent = document.getElementById("toolsContent");
+const toolsCloseBtn = document.getElementById("toolsCloseBtn");
+
+const corpusBtn = document.getElementById("corpusBtn");
+const corpusSidebar = document.getElementById("corpusSidebar");
+const corpusOverlay = document.getElementById("corpusOverlay");
+const corpusCloseBtn = document.getElementById("corpusCloseBtn");
+const corpusList = document.getElementById("corpusList");
+const corpusCount = document.getElementById("corpusCount");
+const corpusRefreshBtn = document.getElementById("corpusRefreshBtn");
+
+let lastUploadedDocId = null;
+let lastUploadedFilename = null;
+let loading = false;
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function headers() {
+  return { "Content-Type": "application/json", "X-Agemem-User-ID": USER_ID };
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(`${API_URL}${path}`, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => res.statusText);
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+function scrollToBottom() {
+  requestAnimationFrame(() => { chatArea.scrollTop = chatArea.scrollHeight; });
+}
+
+function addMessage(role, html) {
+  const div = document.createElement("div");
+  div.className = `message ${role}`;
+  div.innerHTML = html;
+  chatArea.appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+function addSystemMsg(text) {
+  const div = document.createElement("div");
+  div.className = "message system-msg";
+  div.textContent = text;
+  chatArea.appendChild(div);
+  scrollToBottom();
+}
+
+function addErrorMsg(text) {
+  const div = document.createElement("div");
+  div.className = "message error";
+  div.textContent = text;
+  chatArea.appendChild(div);
+  scrollToBottom();
+}
+
+function removeLoading() {
+  const el = document.getElementById("loadingMsg");
+  if (el) el.remove();
+}
+
+function showLoading() {
+  const div = document.createElement("div");
+  div.id = "loadingMsg";
+  div.className = "message assistant";
+  div.innerHTML = '<div class="loading"><div class="spinner"></div><span>Thinking...</span></div>';
+  chatArea.appendChild(div);
+  scrollToBottom();
+}
+
+function barColor(ratio) {
+  if (ratio > 0.9) return "var(--red)";
+  if (ratio > 0.75) return "var(--yellow)";
+  return "var(--green)";
+}
+
+function scoreColor(score) {
+  if (score >= 0.7) return "var(--green)";
+  if (score >= 0.5) return "var(--yellow)";
+  return "var(--red)";
+}
+
+function renderDiagnostics(diag) {
+  if (!diag) return;
+  const div = document.createElement("div");
+  div.className = "diag";
+
+  // Main stats row
+  let row = `<div class="diag-row">`;
+  row += `<span class="diag-item">Turn <strong>${diag.turn}</strong></span>`;
+  row += `<span class="diag-item">Context <span class="diag-bar"><span class="diag-bar-fill" style="width:${Math.min(diag.stm_utilisation * 100, 100)}%;background:${barColor(diag.stm_utilisation)}"></span></span> ${diag.stm_tokens}tok</span>`;
+  row += `<span class="diag-item">Memory <strong>${diag.ltm_entries}</strong></span>`;
+  if (diag.latency_ms > 0) {
+    const dur = diag.latency_ms < 1000 ? `${Math.round(diag.latency_ms)}ms` : `${(diag.latency_ms/1000).toFixed(1)}s`;
+    row += `<span class="diag-item">${dur}</span>`;
+  }
+  row += `</div>`;
+
+  // Tool calls
+  if (diag.tool_calls && diag.tool_calls.length > 0) {
+    row += `<div class="diag-tools">`;
+    for (const tc of diag.tool_calls) {
+      const icon = tc.success ? '<span class="ok">&#10003;</span>' : '<span class="fail">&#10007;</span>';
+      const dur = tc.duration_ms < 1000 ? `${Math.round(tc.duration_ms)}ms` : `${(tc.duration_ms/1000).toFixed(1)}s`;
+      row += `<span class="diag-tool">${icon} ${tc.name} (${dur})</span>`;
+    }
+    row += `</div>`;
+  }
+
+  // Learning score
+  if (diag.learning_score != null) {
+    row += `<div class="diag-learning">Learning: <strong style="color:${scoreColor(diag.learning_score)}">${diag.learning_score.toFixed(2)}</strong></div>`;
+  }
+
+  div.innerHTML = row;
+  chatArea.appendChild(div);
+  scrollToBottom();
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+
+async function sendChat(message) {
+  if (loading || !message.trim()) return;
+  loading = true;
+  sendBtn.disabled = true;
+  msgInput.value = "";
+  autoResize();
+
+  // Prepend uploaded file context
+  let msg = message;
+  if (lastUploadedDocId && lastUploadedFilename) {
+    msg = `[User uploaded: ${lastUploadedFilename} (doc_id: ${lastUploadedDocId})]\n\n${message}`;
+    lastUploadedDocId = null;
+    lastUploadedFilename = null;
+  }
+
+  addMessage("user", escapeHtml(msg));
+  showLoading();
+
+  try {
+    const data = await api("/api/v1/chat", {
+      method: "POST",
+      body: JSON.stringify({ message: msg }),
+    });
+    removeLoading();
+    // Render markdown response
+    const html = marked.parse(data.response || "");
+    addMessage("assistant", html);
+    renderDiagnostics(data.diagnostics);
+  } catch (e) {
+    removeLoading();
+    addErrorMsg(`Error: ${e.message}`);
+  } finally {
+    loading = false;
+    sendBtn.disabled = false;
+    msgInput.focus();
+  }
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+// ── File Upload ───────────────────────────────────────────────────────────────
+
+async function uploadFile(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  uploadStatus.className = "upload-status";
+  uploadStatus.textContent = `Uploading ${file.name}...`;
+  uploadStatus.style.display = "block";
+
+  try {
+    const res = await fetch(`${API_URL}/api/v1/documents/upload`, {
+      method: "POST",
+      headers: { "X-Agemem-User-ID": USER_ID },
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed");
+
+    lastUploadedDocId = data.doc_id;
+    lastUploadedFilename = file.name;
+    uploadStatus.className = "upload-status success";
+    uploadStatus.textContent = `"${file.name}" ingested successfully (doc_id: ${data.doc_id || "unknown"})`;
+    if (corpusSidebar.classList.contains("open")) loadCorpus();
+  } catch (e) {
+    uploadStatus.className = "upload-status error";
+    uploadStatus.textContent = `Upload failed: ${e.message}`;
+  }
+  setTimeout(() => { uploadStatus.style.display = "none"; }, 6000);
+}
+
+// ── Management Actions ────────────────────────────────────────────────────────
+
+async function clearSTM() {
+  try {
+    await api("/api/v1/chat/clear", { method: "POST" });
+    addSystemMsg("STM cleared. LTM retained.");
+  } catch (e) {
+    addErrorMsg(`Clear failed: ${e.message}`);
+  }
+}
+
+async function forgetLTM() {
+  if (!confirm("Are you sure you want to wipe all LTM entries?")) return;
+  try {
+    await api("/api/v1/chat/forget", { method: "POST" });
+    addSystemMsg("LTM wiped.");
+  } catch (e) {
+    addErrorMsg(`Forget failed: ${e.message}`);
+  }
+}
+
+async function showMemory() {
+  try {
+    const data = await api("/api/v1/chat/memory");
+    memoryContent.innerHTML = "";
+    if (data.entries.length === 0) {
+      memoryContent.innerHTML = '<p style="color:var(--text-2)">LTM is empty.</p>';
+    } else {
+      for (const e of data.entries) {
+        const div = document.createElement("div");
+        div.className = "modal-entry";
+        div.innerHTML = `<div class="modal-entry-id">${e.entry_id}</div>
+          <div class="modal-entry-score">score=${e.learning_score.toFixed(2)} turn=${e.source_turn}</div>
+          <div>${escapeHtml(e.content.slice(0, 300))}${e.content.length > 300 ? "..." : ""}</div>`;
+        memoryContent.appendChild(div);
+      }
+    }
+    memoryModal.classList.add("open");
+  } catch (e) {
+    addErrorMsg(`Memory fetch failed: ${e.message}`);
+  }
+}
+
+async function showStats() {
+  try {
+    const data = await api("/api/v1/chat/stats");
+    const pct = (data.utilisation * 100).toFixed(1);
+    statsContent.innerHTML = `
+      <div style="font-size:14px;line-height:2">
+        <div><strong>Tokens:</strong> ${data.tokens}</div>
+        <div><strong>Utilisation:</strong> ${pct}%</div>
+        <div><strong>Messages:</strong> ${data.messages}</div>
+        <div><strong>Pinned:</strong> ${data.pinned}</div>
+        <div><strong>Overflow risk:</strong> ${data.overflow_risk ? "Yes" : "No"}</div>
+      </div>`;
+    statsModal.classList.add("open");
+  } catch (e) {
+    addErrorMsg(`Stats fetch failed: ${e.message}`);
+  }
+}
+
+async function showTools() {
+  try {
+    const data = await api("/api/v1/chat/tools");
+    toolsContent.innerHTML = "";
+    if (data.tools.length === 0) {
+      toolsContent.innerHTML = '<p style="color:var(--text-2)">No tools available.</p>';
+    } else {
+      for (const t of data.tools) {
+        const div = document.createElement("div");
+        div.className = "modal-entry";
+        const desc = t.description.split(".")[0] + (t.description.includes(".") ? "." : "");
+        div.innerHTML = `<strong style="color:var(--accent)">${t.name}</strong><div style="color:var(--text-1);font-size:13px">${escapeHtml(desc)}</div>`;
+        toolsContent.appendChild(div);
+      }
+    }
+    toolsModal.classList.add("open");
+  } catch (e) {
+    addErrorMsg(`Tools fetch failed: ${e.message}`);
+  }
+}
+
+// ── Corpus Sidebar ────────────────────────────────────────────────────────────
+
+async function loadCorpus() {
+  corpusList.innerHTML = '<div class="corpus-sidebar-empty">Loading...</div>';
+  try {
+    const data = await api("/api/v1/documents/list");
+    corpusCount.textContent = `(${data.count})`;
+    corpusList.innerHTML = "";
+    if (data.count === 0) {
+      corpusList.innerHTML = '<div class="corpus-sidebar-empty">No documents in corpus.<br>Upload a file to get started.</div>';
+      return;
+    }
+    for (const doc of data.documents) {
+      const div = document.createElement("div");
+      div.className = "corpus-doc";
+      div.title = `doc_id: ${doc.doc_id}`;
+      div.innerHTML = `<div class="corpus-doc-title">${escapeHtml(doc.title)}</div>
+        <div class="corpus-doc-meta">
+          <span class="corpus-doc-type">${escapeHtml(doc.type)}</span>
+          ${doc.date ? `<span>${escapeHtml(doc.date)}</span>` : ""}
+        </div>`;
+      div.addEventListener("click", () => {
+        msgInput.value = `Read document ${doc.doc_id}`;
+        msgInput.focus();
+        autoResize();
+      });
+      corpusList.appendChild(div);
+    }
+  } catch (e) {
+    corpusList.innerHTML = `<div class="corpus-sidebar-empty">Failed to load: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function openCorpus() {
+  corpusSidebar.classList.add("open");
+  corpusOverlay.classList.add("open");
+  loadCorpus();
+}
+
+function closeCorpus() {
+  corpusSidebar.classList.remove("open");
+  corpusOverlay.classList.remove("open");
+}
+
+// ── Auto-resize textarea ──────────────────────────────────────────────────────
+
+function autoResize() {
+  msgInput.style.height = "auto";
+  msgInput.style.height = Math.min(msgInput.scrollHeight, 150) + "px";
+}
+
+// ── Event listeners ───────────────────────────────────────────────────────────
+
+sendBtn.addEventListener("click", () => sendChat(msgInput.value));
+
+msgInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendChat(msgInput.value);
+  }
+});
+msgInput.addEventListener("input", autoResize);
+
+// Drag and drop
+dropZone.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) uploadFile(fileInput.files[0]);
+  fileInput.value = "";
+});
+dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+dropZone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("dragover");
+  if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+});
+
+// Action buttons
+clearBtn.addEventListener("click", clearSTM);
+forgetBtn.addEventListener("click", forgetLTM);
+memoryBtn.addEventListener("click", showMemory);
+statsBtn.addEventListener("click", showStats);
+toolsBtn.addEventListener("click", showTools);
+corpusBtn.addEventListener("click", openCorpus);
+corpusCloseBtn.addEventListener("click", closeCorpus);
+corpusOverlay.addEventListener("click", closeCorpus);
+corpusRefreshBtn.addEventListener("click", loadCorpus);
+
+// Settings panel
+settingsBtn.addEventListener("click", () => {
+  apiUrlInput.value = API_URL;
+  userIdInput.value = USER_ID;
+  settingsPanel.classList.add("open");
+  settingsOverlay.classList.add("open");
+});
+settingsOverlay.addEventListener("click", () => {
+  settingsPanel.classList.remove("open");
+  settingsOverlay.classList.remove("open");
+});
+saveSettingsBtn.addEventListener("click", () => {
+  const prevUserId = USER_ID;
+  API_URL = apiUrlInput.value.trim();
+  USER_ID = userIdInput.value.trim();
+  localStorage.setItem("agemem_api_url", API_URL);
+  localStorage.setItem("agemem_user_id", USER_ID);
+  settingsPanel.classList.remove("open");
+  settingsOverlay.classList.remove("open");
+
+  // Clear chat area if user changed to avoid confusion with old user's messages
+  if (USER_ID !== prevUserId) {
+    chatArea.innerHTML = "";
+    addSystemMsg(`Switched to user: ${USER_ID}. Chat cleared.`);
+  } else {
+    addSystemMsg(`Settings saved. API: ${API_URL}, User: ${USER_ID}`);
+  }
+});
+
+// Modals
+memoryCloseBtn.addEventListener("click", () => memoryModal.classList.remove("open"));
+statsCloseBtn.addEventListener("click", () => statsModal.classList.remove("open"));
+toolsCloseBtn.addEventListener("click", () => toolsModal.classList.remove("open"));
+[memoryModal, statsModal, toolsModal].forEach(m => {
+  m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); });
+});
+
+// ── Welcome message ───────────────────────────────────────────────────────────
+addSystemMsg("Agemem ready. Type a message or drag a file to get started.");
+</script>
+</body>
+</html>
