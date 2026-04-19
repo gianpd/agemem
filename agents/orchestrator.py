@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import re
 import json
+import threading
 import time
 from datetime import datetime
 from dataclasses import dataclass, field
@@ -294,6 +295,9 @@ class Orchestrator:
             corpus_path=self._corpus_path,
         )
 
+        # Deferred post-turn processing
+        self._post_turn_thread: Optional[threading.Thread] = None
+
     def _init_prompt_registry(self) -> None:
         """Initialize prompt registry and capture current prompt versions for audit."""
         try:
@@ -388,6 +392,11 @@ class Orchestrator:
         Process one user turn end-to-end.
         Returns the assistant's response text.
         """
+        # Ensure previous post-turn work completes before mutating state
+        if self._post_turn_thread is not None:
+            self._post_turn_thread.join()
+            self._post_turn_thread = None
+
         t0 = time.time()
         turn = self._stm.current_turn()
         stats_before = self._stm.stats()
@@ -490,9 +499,11 @@ class Orchestrator:
         # ── 1c. Detect and inject relevant skills ──────────────────────────────
         skills = self._skill_manager.detect_skills(user_input)
         for skill in skills:
+            corpus_root = self._corpus_path or Path(self._config.SKILL_CORPUS_PATH)
+            path_hint = f" Full skill: {corpus_root}/{skill.source_path}" if skill.source_path else ""
             self._stm.add_message(
                 role="system",
-                content=f"[SKILL HINT: {skill.name}] {skill.hint_message} - {skill.source_doc_id} - {skill.description}",
+                content=f"[SKILL HINT: {skill.name}] {skill.hint_message}{path_hint}",
                 relevance_score=self._config.SKILL_DEFAULT_RELEVANCE,
                 is_pinned=False,
             )
@@ -726,51 +737,28 @@ class Orchestrator:
         self._stm.increment_turn()
         turn_after = self._stm.current_turn()
 
-        # ── 3a. Collect learning feedback ─────────────────────────────────────
-        feedback: Optional[LearningFeedback] = None
-        if self._scorer.should_collect(turn_after):
-            feedback = self._scorer.collect(
-                context_messages=self._stm.openai_messages(),
-                turn_index=turn_after,
-            )
-            if feedback:
-                feedback.turn_index = turn_after
-
-        # ── 3b–e. Memory Trigger Engine ───────────────────────────────────────
-        # Unified entry point for all memory trigger logic (RFC-001)
-        report = self._trigger_engine.process_turn(
-            turn_index=turn_after,
-            feedback=feedback,
-            assistant_response=assistant_text,
-        )
-        ops.extend(report.operations)
-        ma_rationale = report.agent_rationale or ""
-
-        stats_after = report.stm_stats or self._stm.stats()
-
-        # ── Persist STM after every turn ──────────────────────────────────────
-        # LTM already persists inside LTMStore._maybe_persist() on every write
+        # ── Persist STM before returning (post-turn may run async) ────────────
         self._persist_stm()
 
-        # ── Trace ─────────────────────────────────────────────────────────────
+        # ── Trace (preliminary — post-turn updates feedback/ops asynchronously)
         turn_latency = (time.time() - t0) * 1000
-        self._traces.append(TurnTrace(
+        stats_after = self._stm.stats()
+        trace = TurnTrace(
             turn_index=turn_after,
             user_input=user_input,
             assistant_response=assistant_text,
             stm_stats_before=stats_before,
             stm_stats_after=stats_after,
-            ops_applied=ops,
+            ops_applied=list(ops),
             tool_calls=turn_tool_calls,
-            feedback=feedback,
-            memory_agent_rationale=ma_rationale,
+            feedback=None,
+            memory_agent_rationale="",
             latency_ms=turn_latency,
-            prompt_versions=dict(self._prompt_versions),  # Copy for audit trail
-        ))
+            prompt_versions=dict(self._prompt_versions),
+        )
+        self._traces.append(trace)
 
         # ── Seed logging ─────────────────────────────────────────────────────
-        # Write complete turn as a seed entry for fine-tuning dataset generation.
-        # Only logs turns with tool calls (direct responses have no tool training signal).
         if turn_tool_calls:
             self._write_seed(
                 user_input=user_input,
@@ -779,6 +767,14 @@ class Orchestrator:
                 turn_index=turn_after,
                 latency_ms=turn_latency,
             )
+
+        # ── Fire post-turn in background thread ──────────────────────────────
+        self._post_turn_thread = threading.Thread(
+            target=self._run_post_turn,
+            args=(turn_after, assistant_text, trace),
+            daemon=True,
+        )
+        self._post_turn_thread.start()
 
         return assistant_text
 
@@ -823,6 +819,52 @@ class Orchestrator:
             latency_ms=latency_ms,
         )
 
+    # ── Deferred post-turn processing ────────────────────────────────────────
+
+    def _run_post_turn(
+        self,
+        turn_after: int,
+        assistant_text: str,
+        trace: TurnTrace,
+    ) -> None:
+        """Run learning scorer + memory trigger engine in background."""
+        try:
+            tracer = get_tracer()
+
+            feedback: Optional[LearningFeedback] = None
+            if self._scorer.should_collect(turn_after):
+                feedback = self._scorer.collect(
+                    context_messages=self._stm.openai_messages(),
+                    turn_index=turn_after,
+                )
+                if feedback:
+                    feedback.turn_index = turn_after
+
+            report = self._trigger_engine.process_turn(
+                turn_index=turn_after,
+                feedback=feedback,
+                assistant_response=assistant_text,
+            )
+
+            for op in report.operations:
+                tracer.log_memory_op(
+                    op_type=op.op.value,
+                    detail=op.detail or "",
+                    success=op.success,
+                )
+
+            # Update the preliminary trace with post-turn results
+            trace.feedback = feedback
+            trace.memory_agent_rationale = report.agent_rationale or ""
+            trace.ops_applied.extend(report.operations)
+            if report.stm_stats:
+                trace.stm_stats_after = report.stm_stats
+
+            self._persist_stm()
+        except Exception:
+            import logging as _logging
+            _logging.getLogger(__name__).exception("Post-turn processing failed")
+
     # ── Inspection helpers ────────────────────────────────────────────────────
 
     def last_trace(self) -> Optional[TurnTrace]:
@@ -833,6 +875,9 @@ class Orchestrator:
 
     def ltm_snapshot(self) -> list[dict]:
         return [e.to_dict() for e in self._ltm.all_entries()]
+
+    def ltm_entry_count(self) -> int:
+        return self._ltm.size()
 
     def stm_stats(self) -> ContextStats:
         return self._stm.stats()

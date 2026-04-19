@@ -216,6 +216,7 @@ def load_skills_from_corpus(corpus_path: Path | str) -> list[Skill]:
                 trigger_keywords=trigger_keywords,
                 hint_message=hint_message,
                 source_doc_id=frontmatter.get("doc_id"),
+                source_path=str(doc_file.relative_to(corpus_path)),
                 priority=priority,
             )
             skills.append(skill)

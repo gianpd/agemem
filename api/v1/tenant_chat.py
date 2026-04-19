@@ -177,7 +177,7 @@ async def tenant_chat(
 
     trace = orch.last_trace()
     stats = orch.stm_stats()
-    ltm_count = len(orch.ltm_snapshot())
+    ltm_count = orch.ltm_entry_count()
 
     diagnostics = Diagnostics(
         turn=trace.turn_index if trace else 0,
@@ -231,7 +231,7 @@ def tenant_status(
         turn=stats.message_count,
         stm_tokens=stats.total_tokens,
         stm_utilisation=stats.utilisation_ratio,
-        ltm_entries=len(orch.ltm_snapshot()),
+        ltm_entries=orch.ltm_entry_count(),
     )
 
 

@@ -150,8 +150,9 @@ class TestContextAwareRetriever:
 class TestContextEmbeddingComputation:
     """Test the context embedding computation."""
 
+    @patch("memory.context_retrieval.embed_batch")
     @patch("memory.context_retrieval.embed_text")
-    def test_compute_context_embedding(self, mock_embed):
+    def test_compute_context_embedding(self, mock_embed, mock_batch):
         ltm = MockLTMStore()
         retriever = ContextAwareRetriever(ltm)
 
@@ -165,6 +166,7 @@ class TestContextEmbeddingComputation:
                 return np.array([0.707, 0.707])  # 45 degrees
 
         mock_embed.side_effect = mock_embedding
+        mock_batch.side_effect = lambda texts: np.array([mock_embedding(t) for t in texts])
 
         result = retriever._compute_context_embedding(
             current_query="current",
@@ -176,8 +178,9 @@ class TestContextEmbeddingComputation:
         assert len(result) == 2
         assert np.abs(np.linalg.norm(result) - 1.0) < 1e-6  # Should be unit vector
 
+    @patch("memory.context_retrieval.embed_batch")
     @patch("memory.context_retrieval.embed_text")
-    def test_compute_with_multiple_context(self, mock_embed):
+    def test_compute_with_multiple_context(self, mock_embed, mock_batch):
         ltm = MockLTMStore()
         config = ContextRetrievalConfig(
             current_weight=0.5,
@@ -187,11 +190,13 @@ class TestContextEmbeddingComputation:
         retriever = ContextAwareRetriever(ltm, config)
 
         # Create orthogonal embeddings to test weighting
-        mock_embed.side_effect = lambda text: {
+        _embed_map = {
             "current": np.array([1.0, 0.0]),
             "prev": np.array([0.0, 1.0]),
             "before": np.array([-1.0, 0.0]),
-        }.get(text, np.array([1.0, 0.0]))
+        }
+        mock_embed.side_effect = lambda text: _embed_map.get(text, np.array([1.0, 0.0]))
+        mock_batch.side_effect = lambda texts: np.array([_embed_map.get(t, np.array([1.0, 0.0])) for t in texts])
 
         result = retriever._compute_context_embedding(
             current_query="current",
@@ -208,7 +213,8 @@ class TestContextEmbeddingComputation:
         retriever = ContextAwareRetriever(ltm)
 
         # Test with no embeddings available
-        with patch("memory.context_retrieval.embed_text", side_effect=Exception("Embedding failed")):
+        with patch("memory.context_retrieval.embed_text", side_effect=Exception("Embedding failed")), \
+             patch("memory.context_retrieval.embed_batch", side_effect=Exception("Embedding failed")):
             result = retriever._compute_context_embedding("query", [])
             assert result is None
 
@@ -216,14 +222,16 @@ class TestContextEmbeddingComputation:
 class TestRetrieveWithContext:
     """Test the full retrieval flow."""
 
+    @patch("memory.context_retrieval.embed_batch")
     @patch("memory.context_retrieval.embed_text")
-    def test_retrieve_with_fallback(self, mock_embed):
+    def test_retrieve_with_fallback(self, mock_embed, mock_batch):
         """Test that fallback works when context-aware returns no results."""
         ltm = MockLTMStore(entries=[])
         config = ContextRetrievalConfig(fallback_to_query_only=True)
         retriever = ContextAwareRetriever(ltm, config)
 
-        mock_embed.return_value = np.array([1.0, 0.0, 0.0, 0.0])  # Unit vector
+        mock_embed.return_value = np.array([1.0, 0.0, 0.0, 0.0])
+        mock_batch.side_effect = lambda texts: np.array([mock_embed.return_value] * len(texts))
 
         messages = [
             ContextMessage(role="user", content="Previous", turn_index=0),
@@ -240,14 +248,16 @@ class TestRetrieveWithContext:
         assert len(ltm.search_calls) == 1
         assert ltm.search_calls[0][0] == "Current query"
 
+    @patch("memory.context_retrieval.embed_batch")
     @patch("memory.context_retrieval.embed_text")
-    def test_retrieve_without_fallback(self, mock_embed):
+    def test_retrieve_without_fallback(self, mock_embed, mock_batch):
         """Test that no fallback occurs when disabled."""
         ltm = MockLTMStore(entries=[])
         config = ContextRetrievalConfig(fallback_to_query_only=False)
         retriever = ContextAwareRetriever(ltm, config)
 
         mock_embed.return_value = np.array([1.0, 0.0, 0.0, 0.0])
+        mock_batch.side_effect = lambda texts: np.array([mock_embed.return_value] * len(texts))
 
         messages = []
 
@@ -263,13 +273,15 @@ class TestRetrieveWithContext:
         # But should have called vector search
         assert len(ltm.vector_search_calls) == 1
 
+    @patch("memory.context_retrieval.embed_batch")
     @patch("memory.context_retrieval.embed_text")
-    def test_convenience_function(self, mock_embed):
+    def test_convenience_function(self, mock_embed, mock_batch):
         """Test the convenience function retrieve_with_context."""
         ltm = MockLTMStore()
         config = AgememConfig(CONTEXT_AWARE_RETRIEVAL=True)
 
         mock_embed.return_value = np.array([1.0, 0.0, 0.0, 0.0])
+        mock_batch.side_effect = lambda texts: np.array([mock_embed.return_value] * len(texts))
 
         results = retrieve_with_context(
             ltm_store=ltm,

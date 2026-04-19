@@ -746,6 +746,10 @@ class TestOrchestrator(unittest.TestCase):
         orch = Orchestrator(llm=llm, config=cfg)
         orch.chat("What is the capital of France?")
 
+        # Wait for deferred post-turn to complete
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
+
         trace = orch.last_trace()
         add_ops = [op for op in trace.ops_applied if op.op == MemoryOp.ADD and op.success]
         self.assertGreater(len(add_ops), 0, "Expected at least one LTM ADD op")
@@ -819,6 +823,10 @@ class TestOrchestrator(unittest.TestCase):
         )
         orch = Orchestrator(llm=llm, config=cfg)
         orch.chat("I love Python programming")
+
+        # Wait for deferred post-turn to complete
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
 
         trace = orch.last_trace()
         add_ops = [op for op in trace.ops_applied if op.op == MemoryOp.ADD and op.success]

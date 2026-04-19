@@ -179,7 +179,8 @@ class Skill:
     description: str
     trigger_keywords: list[str]  # Keywords that activate this skill
     hint_message: str           # Message added to context when skill is triggered
-    source_doc_id: Optional[str] = None  # If loaded from corpus
+    source_doc_id: Optional[str] = None  # Canonical doc ID from frontmatter
+    source_path: Optional[str] = None    # Relative path to skill document
     priority: int = 0           # Higher = more important (for ordering)
 
     def matches_input(self, user_input: str, min_matches: int = 1) -> bool:
