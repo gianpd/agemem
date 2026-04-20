@@ -59,6 +59,7 @@ UWOT_API_KEY = os.getenv("UWOT_API_KEY", "")
 
 # Fetch URL security config
 FETCH_ONLY_MENTIONED_URLS = os.getenv("FETCH_ONLY_MENTIONED_URLS", "true").lower() == "true"
+FETCH_ALLOW_LOCALHOST = os.getenv("FETCH_ALLOW_LOCALHOST", "false").lower() == "true"
 UWOT_API_KEY = os.getenv("UWOT_API_KEY")
 
 # Browser automation config

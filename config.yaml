@@ -17,7 +17,7 @@ server:
 
 llm:
   base_url: "https://openrouter.ai/api"
-  model: "google/gemini-3.1-pro-preview"
+  model: "google/gemini-3.1-flash-lite-preview"
   max_tokens: 12324
   temperature: 1
   api_key: null          # → API_KEY / OPENAI_API_KEY env

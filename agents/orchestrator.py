@@ -253,11 +253,29 @@ class Orchestrator:
         self._tools: list[dict] = []
         self._tool_tracker = ToolCallTracker()
 
-        # Skill manager for dynamic capability hints
-        self._skill_manager = SkillManager(config)
-        self._skill_manager.load_skills()
+        # Derive corpus path: explicit override > tenant/users convention > None
+        # MUST happen before skill loading so tenant-specific skills are accessible
+        self._corpus_path = None
+        if corpus_path:
+            self._corpus_path = corpus_path
+        elif self._persist_dir and "users" in self._persist_dir.parts:
+            idx = self._persist_dir.parts.index("users")
+            user_parts = self._persist_dir.parts[idx:]  # e.g. ("users", "alice")
+            self._corpus_path = Path("corpus").joinpath(*user_parts)
+        elif self._persist_dir and "tenants" in self._persist_dir.parts:
+            idx = self._persist_dir.parts.index("tenants")
+            tenant_parts = self._persist_dir.parts[idx:]
+            self._corpus_path = Path("corpus").joinpath(*tenant_parts)
 
-        # Query expander for corpus search - use learning scorer LLM
+        # Skill manager for dynamic capability hints
+        # Load skills from: global corpus + tenant-specific corpus (hierarchical)
+        self._skill_manager = SkillManager(config)
+        # Always load global skills first (skip isolated paths for proper tenant separation)
+        global_corpus = Path(config.SKILL_CORPUS_PATH or "corpus")
+        self._skill_manager.load_skills(global_corpus, skip_isolated=True)
+        # Then load tenant-specific skills (if path exists)
+        if self._corpus_path and self._corpus_path != global_corpus:
+            self._skill_manager.load_skills(self._corpus_path, skip_isolated=False)
         # Note: Use the learning scorer's model name, not MEMORY_AGENT_MODEL,
         # because the learning scorer LLM uses OpenRouter with a different model
         self._query_expander: Optional[QueryExpander] = None
@@ -272,19 +290,6 @@ class Orchestrator:
                 acronym_dict=getattr(self._config, 'QUERY_EXPANSION_ACRONYM_DICT', {}),
             )
 
-        # Derive corpus path: explicit override > tenant/users convention > None
-        self._corpus_path = None
-        if corpus_path:
-            self._corpus_path = corpus_path
-        elif self._persist_dir and "users" in self._persist_dir.parts:
-            idx = self._persist_dir.parts.index("users")
-            user_parts = self._persist_dir.parts[idx:]  # e.g. ("users", "alice")
-            self._corpus_path = Path("corpus").joinpath(*user_parts)
-        elif self._persist_dir and "tenants" in self._persist_dir.parts:
-            idx = self._persist_dir.parts.index("tenants")
-            tenant_parts = self._persist_dir.parts[idx:]
-            self._corpus_path = Path("corpus").joinpath(*tenant_parts)
-
         # Tool executor - encapsulates all tool execution logic
         self._tool_executor = ToolExecutor(
             stm=self._stm,
@@ -293,6 +298,7 @@ class Orchestrator:
             config=self._config,
             tracer=None,  # Uses get_tracer() lazily
             corpus_path=self._corpus_path,
+            global_corpus_path=global_corpus,  # Global corpus for shared skills
         )
 
         # Deferred post-turn processing
@@ -387,10 +393,14 @@ class Orchestrator:
 
     # ── Main public API ───────────────────────────────────────────────────────
 
-    def chat(self, user_input: str) -> str:
+    def chat(self, user_input: str, images: Optional[list[str]] = None) -> str:
         """
         Process one user turn end-to-end.
         Returns the assistant's response text.
+
+        Args:
+            user_input: Text message from user
+            images: Optional list of base64-encoded images (data URI or raw base64)
         """
         # Ensure previous post-turn work completes before mutating state
         if self._post_turn_thread is not None:
@@ -499,17 +509,40 @@ class Orchestrator:
         # ── 1c. Detect and inject relevant skills ──────────────────────────────
         skills = self._skill_manager.detect_skills(user_input)
         for skill in skills:
-            corpus_root = self._corpus_path or Path(self._config.SKILL_CORPUS_PATH)
-            path_hint = f" Full skill: {corpus_root}/{skill.source_path}" if skill.source_path else ""
+            # Use source_doc_id for path_hint since read_document() now has global corpus fallback
+            # This ensures tenant users can read skills loaded from global corpus
+            doc_id_hint = f"read_document('{skill.source_doc_id or skill.skill_id}')"
             self._stm.add_message(
                 role="system",
-                content=f"[SKILL HINT: {skill.name}] {skill.hint_message}{path_hint}",
+                content=f"[SKILL HINT: {skill.name}] {skill.hint_message} Full skill: {doc_id_hint}",
                 relevance_score=self._config.SKILL_DEFAULT_RELEVANCE,
                 is_pinned=False,
             )
 
         # ── 2. Main LLM call with tool support ────────────────────────────────
-        self._stm.add_message(role="user", content=user_input, relevance_score=1.0)
+        # Add user message - build content_parts if images provided
+        if images and len(images) > 0:
+            # Multi-modal message: text first, then images (OpenRouter recommendation)
+            content_parts: list[dict] = [{"type": "text", "text": user_input}]
+            for img_b64 in images:
+                # Ensure proper data URI format
+                if img_b64.startswith("data:"):
+                    url = img_b64
+                else:
+                    # Assume JPEG if no format specified
+                    url = f"data:image/jpeg;base64,{img_b64}"
+                content_parts.append({
+                    "type": "image_url",
+                    "image_url": {"url": url}
+                })
+            self._stm.add_message(
+                role="user",
+                content=user_input,  # Keep for fallback/compatibility
+                content_parts=content_parts,
+                relevance_score=1.0,
+            )
+        else:
+            self._stm.add_message(role="user", content=user_input, relevance_score=1.0)
 
         # Tool call loop - protected by LoopGuard and max iteration cap
         assistant_text = ""

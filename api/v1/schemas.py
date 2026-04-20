@@ -77,6 +77,10 @@ class ChatRequest(BaseModel):
     """Request body for orchestrator chat."""
 
     message: str = Field(..., min_length=1, description="User message to send to the orchestrator")
+    images: list[str] = Field(
+        default_factory=list,
+        description="Optional base64-encoded images (data URI or raw base64). Supports JPEG, PNG, WebP, GIF.",
+    )
 
 
 class ToolCallDiag(BaseModel):

@@ -92,6 +92,7 @@ class ContextMessage:
     """A single message in the active STM context window."""
     role: str                        # "system" | "user" | "assistant" | "tool"
     content: Optional[str] = None    # None for assistant tool calls
+    content_parts: Optional[list[dict]] = None  # Multi-modal content: [{"type": "text", "text": "..."}, {"type": "image_url", "image_url": {"url": "..."}}]
     turn_index: int = 0
     token_estimate: int = 0
     relevance_score: float = 1.0    # used by FILTER to rank eviction priority
@@ -100,7 +101,18 @@ class ContextMessage:
     tool_calls: Optional[list[dict]] = None  # for assistant role: tool calls made
 
     def to_openai_dict(self) -> dict:
-        """Convert to OpenAI-compatible dict, with content sanitization for llama.cpp compatibility."""
+        """Convert to OpenAI-compatible dict, handling multi-modal content."""
+        # Multi-modal content: use content_parts array format
+        if self.content_parts is not None:
+            result: dict = {"role": self.role}
+            result["content"] = self.content_parts
+            if self.tool_call_id:
+                result["tool_call_id"] = self.tool_call_id
+            if self.tool_calls:
+                result["tool_calls"] = self.tool_calls
+            return result
+
+        # Text-only content: sanitize for llama.cpp compatibility
         # Sanitize content to prevent parser failures
         # Replace control characters and normalize whitespace
         content = self.content

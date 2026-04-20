@@ -159,8 +159,6 @@ def _get_org_corpus(tenant_id: str, org_id: str) -> Path:
 
 
 # ── Tenant Chat Endpoint ───────────────────────────────────────────────────────
-
-
 @router.post("", response_model=ChatResponse)
 async def tenant_chat(
     req: ChatRequest,
@@ -173,7 +171,9 @@ async def tenant_chat(
     orch = _get_tenant_orchestrator(validated_tenant, validated_org)
 
     loop = asyncio.get_running_loop()
-    response_text = await loop.run_in_executor(None, orch.chat, req.message)
+    response_text = await loop.run_in_executor(
+        None, lambda: orch.chat(req.message, req.images)
+    )
 
     trace = orch.last_trace()
     stats = orch.stm_stats()

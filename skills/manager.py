@@ -31,18 +31,23 @@ class SkillManager:
         self._skills: list[Skill] = []
         self._loaded = False
 
-    def load_skills(self, corpus_path: Optional[Path | str] = None) -> None:
+    def load_skills(
+        self,
+        corpus_path: Optional[Path | str] = None,
+        skip_isolated: bool = False,
+    ) -> None:
         """
         Load skills from corpus and built-in sources.
 
         Args:
             corpus_path: Path to corpus directory. If None, uses config.SKILL_CORPUS_PATH
+            skip_isolated: If True, skip users/ and tenants/ subdirectories (for global corpus)
         """
         if corpus_path is None:
             corpus_path = self._config.SKILL_CORPUS_PATH
 
         if corpus_path:
-            corpus_skills = load_skills_from_corpus(corpus_path)
+            corpus_skills = load_skills_from_corpus(corpus_path, skip_isolated=skip_isolated)
             self._skills.extend(corpus_skills)
 
         self._loaded = True

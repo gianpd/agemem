@@ -871,7 +871,7 @@ class TestCorpusSearch(unittest.TestCase):
         orch = Orchestrator(llm=llm, config=cfg)
 
         call_count = [0]
-        def counting_grep(pattern, context_lines=3):
+        def counting_grep(pattern, context_lines=3, corpus_path=None, global_corpus_path=None):
             call_count[0] += 1
             return "No matches found"
 
@@ -895,10 +895,10 @@ class TestCorpusSearch(unittest.TestCase):
 
         repeated_line = "corpus/doc1_abc123.md: Alice builds Kafka pipelines"
 
-        def grep_returns_same(_pattern, context_lines=3):
+        def grep_returns_same(_pattern, context_lines=3, corpus_path=None, global_corpus_path=None):
             return repeated_line  # both variants return identical line
 
-        def read_returns_content(doc_id):
+        def read_returns_content(doc_id, corpus_path=None, global_corpus_path=None):
             return "Alice builds Kafka pipelines"
 
         with patch("tools.corpus.grep_corpus", side_effect=grep_returns_same), \
@@ -921,7 +921,7 @@ class TestCorpusSearch(unittest.TestCase):
         orch = Orchestrator(llm=llm, config=cfg)
 
         calls = []
-        def recording_grep(pattern, context_lines=3):
+        def recording_grep(pattern, context_lines=3, corpus_path=None, global_corpus_path=None):
             calls.append(pattern)
             return "No matches found"
 

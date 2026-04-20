@@ -64,6 +64,7 @@ class ToolExecutor:
         config: AgememConfig,
         tracer: Optional[Any] = None,
         corpus_path: Optional[Any] = None,
+        global_corpus_path: Optional[Any] = None,
     ):
         """
         Inject all dependencies at construction.
@@ -77,6 +78,9 @@ class ToolExecutor:
             corpus_path: Optional per-user corpus path. When set, all corpus tools
                          search this directory instead of the global CORPUS default.
                          This is how the /chat API isolates documents per user.
+            global_corpus_path: Optional global corpus path for shared documents (skills, etc.)
+                                When set, corpus tools will fallback to this path if the
+                                document is not found in the tenant-specific corpus.
         """
         self._stm = stm
         self._ltm = ltm
@@ -84,6 +88,7 @@ class ToolExecutor:
         self._config = config
         self._tracer = tracer  # None means use get_tracer() lazily
         self._corpus_path = corpus_path
+        self._global_corpus_path = global_corpus_path
 
         # Lazy-loaded tool modules (cached after first import)
         self._web_tools = None
@@ -256,7 +261,7 @@ class ToolExecutor:
         """Execute list_documents tool."""
         try:
             from tools.corpus import list_documents
-            return list_documents(corpus_path=self._corpus_path)
+            return list_documents(corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] list_documents failed: {e}"
 
@@ -265,7 +270,7 @@ class ToolExecutor:
         try:
             from tools.corpus import search_metadata
             keyword = arguments.get("keyword", "")
-            return search_metadata(keyword, corpus_path=self._corpus_path)
+            return search_metadata(keyword, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] search_metadata failed: {e}"
 
@@ -275,7 +280,7 @@ class ToolExecutor:
             from tools.corpus import grep_corpus
             pattern = arguments.get("pattern", "")
             context_lines = arguments.get("context_lines", 3)
-            return grep_corpus(pattern, context_lines, corpus_path=self._corpus_path)
+            return grep_corpus(pattern, context_lines, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] grep_corpus failed: {e}"
 
@@ -284,7 +289,7 @@ class ToolExecutor:
         try:
             from tools.corpus import read_document
             doc_id = arguments.get("doc_id", "")
-            return read_document(doc_id, corpus_path=self._corpus_path)
+            return read_document(doc_id, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] read_document failed: {e}"
 
@@ -295,7 +300,7 @@ class ToolExecutor:
             doc_id = arguments.get("doc_id", "")
             start_line = arguments.get("start_line", 1)
             end_line = arguments.get("end_line", 75)
-            return read_lines(doc_id, start_line, end_line, corpus_path=self._corpus_path)
+            return read_lines(doc_id, start_line, end_line, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] read_lines failed: {e}"
 

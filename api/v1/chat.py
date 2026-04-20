@@ -80,7 +80,9 @@ async def chat(
     # orch.chat() is synchronous and potentially long-running — offload to a
     # thread so we don't block the asyncio event loop.
     loop = asyncio.get_running_loop()
-    response_text = await loop.run_in_executor(None, orch.chat, req.message)
+    response_text = await loop.run_in_executor(
+        None, lambda: orch.chat(req.message, req.images)
+    )
 
     trace = orch.last_trace()
     stats = orch.stm_stats()

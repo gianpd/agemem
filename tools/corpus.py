@@ -190,53 +190,126 @@ def _get_corpus_path(custom_path: Optional[Path] = None) -> Path:
     return CORPUS
 
 
-def list_documents(corpus_path: Optional[Path] = None) -> str:
-    """List all ingested documents with metadata. Supports custom corpus path."""
-    corpus = _get_corpus_path(corpus_path)
+def _get_corpus_search_paths(
+    corpus_path: Optional[Path] = None,
+    global_corpus_path: Optional[Path] = None,
+) -> list[Path]:
+    """Get ordered list of corpus paths to search (tenant corpus first, then global fallback).
+
+    Args:
+        corpus_path: Primary corpus directory (tenant-specific)
+        global_corpus_path: Global corpus for shared documents (fallback)
+
+    Returns:
+        List of paths to search in priority order
+    """
+    primary = _get_corpus_path(corpus_path)
+    search_paths = [primary]
+    if global_corpus_path and global_corpus_path != primary:
+        search_paths.append(global_corpus_path)
+    return search_paths
+
+
+def list_documents(
+    corpus_path: Optional[Path] = None,
+    global_corpus_path: Optional[Path] = None,
+) -> str:
+    """List all ingested documents with metadata. Supports custom corpus path with global fallback.
+
+    Args:
+        corpus_path: Primary corpus directory (tenant-specific)
+        global_corpus_path: Global corpus for shared documents (fallback)
+
+    Returns:
+        JSON string with documents list and count
+    """
+    search_paths = _get_corpus_search_paths(corpus_path, global_corpus_path)
     docs = []
-    for md_file in sorted(corpus.glob("*.md")):
-        try:
-            with open(md_file, "r", encoding="utf-8") as f:
-                content = f.read()
-            meta, _, _ = _parse_frontmatter(content)
-            docs.append(_get_doc_info(md_file, meta))
-        except IOError as e:
-            logger.warning(f"[list_documents] Failed to read {md_file}: {e}")
+    seen_ids = set()  # Deduplicate by doc_id across corpora
+
+    for search_corpus in search_paths:
+        for md_file in sorted(search_corpus.glob("*.md")):
+            try:
+                with open(md_file, "r", encoding="utf-8") as f:
+                    content = f.read()
+                meta, _, _ = _parse_frontmatter(content)
+                doc_info = _get_doc_info(md_file, meta)
+                # Deduplicate: only add if doc_id not already seen
+                if doc_info["doc_id"] not in seen_ids:
+                    seen_ids.add(doc_info["doc_id"])
+                    docs.append(doc_info)
+            except IOError as e:
+                logger.warning(f"[list_documents] Failed to read {md_file}: {e}")
 
     return json.dumps({"documents": docs, "count": len(docs)}, indent=2)
 
 
-def search_metadata(keyword: str, corpus_path: Optional[Path] = None) -> str:
-    """Search document metadata for a keyword anywhere in the frontmatter. Supports custom corpus path."""
-    corpus = _get_corpus_path(corpus_path)
+def search_metadata(
+    keyword: str,
+    corpus_path: Optional[Path] = None,
+    global_corpus_path: Optional[Path] = None,
+) -> str:
+    """Search document metadata for a keyword anywhere in the frontmatter. Supports custom corpus path with global fallback.
+
+    Args:
+        keyword: Keyword to search in frontmatter
+        corpus_path: Primary corpus directory (tenant-specific)
+        global_corpus_path: Global corpus for shared documents (fallback)
+
+    Returns:
+        JSON string with matches list and count
+    """
+    search_paths = _get_corpus_search_paths(corpus_path, global_corpus_path)
     keyword_lower = keyword.lower()
     matches = []
+    seen_ids = set()  # Deduplicate by doc_id
 
-    for md_file in sorted(corpus.glob("*.md")):
-        try:
-            with open(md_file, "r", encoding="utf-8") as f:
-                content = f.read()
+    for search_corpus in search_paths:
+        for md_file in sorted(search_corpus.glob("*.md")):
+            try:
+                with open(md_file, "r", encoding="utf-8") as f:
+                    content = f.read()
 
-            meta, _, raw_frontmatter = _parse_frontmatter(content)
-            
-            # Search the raw text of the frontmatter (handles nested lists/entities safely)
-            if keyword_lower in raw_frontmatter.lower():
-                doc_info = _get_doc_info(md_file, meta)
-                doc_info["matched_in"] = "frontmatter"
-                matches.append(doc_info)
-        except IOError:
-            continue
+                meta, _, raw_frontmatter = _parse_frontmatter(content)
+                doc_id = meta.get("doc_id", md_file.stem)
+
+                # Deduplicate: skip if already matched
+                if doc_id in seen_ids:
+                    continue
+
+                # Search the raw text of the frontmatter (handles nested lists/entities safely)
+                if keyword_lower in raw_frontmatter.lower():
+                    seen_ids.add(doc_id)
+                    doc_info = _get_doc_info(md_file, meta)
+                    doc_info["matched_in"] = "frontmatter"
+                    matches.append(doc_info)
+            except IOError:
+                continue
 
     return json.dumps({"matches": matches, "count": len(matches)}, indent=2)
 
 
-def grep_corpus(pattern: str, context_lines: int = 3, corpus_path: Optional[Path] = None) -> str:
+def grep_corpus(
+    pattern: str,
+    context_lines: int = 3,
+    corpus_path: Optional[Path] = None,
+    global_corpus_path: Optional[Path] = None,
+) -> str:
     """
     Search document body text using pure Python.
     Intelligently skips YAML frontmatter and groups context.
-    Supports custom corpus path.
+    Supports custom corpus path with global fallback.
+
+    Args:
+        pattern: Regex pattern to search
+        context_lines: Number of context lines around matches
+        corpus_path: Primary corpus directory (tenant-specific)
+        global_corpus_path: Global corpus for shared documents (fallback)
+
+    Returns:
+        Formatted string with matches and context
     """
-    corpus = _get_corpus_path(corpus_path)
+    search_paths = _get_corpus_search_paths(corpus_path, global_corpus_path)
     context_lines = min(context_lines, 5)
 
     # AUTO-FIX: If the LLM mistakenly uses spaces instead of pipes, and no regex operators are present
@@ -252,63 +325,70 @@ def grep_corpus(pattern: str, context_lines: int = 3, corpus_path: Optional[Path
     total_matches = 0
     char_count = 0
     MAX_CHARS = 4000
+    seen_doc_ids = set()  # Deduplicate by doc_id
 
-    for md_file in sorted(corpus.rglob("*.md")):
-        if char_count > MAX_CHARS:
-            break
+    for search_corpus in search_paths:
+        for md_file in sorted(search_corpus.glob("*.md")):
+            if char_count > MAX_CHARS:
+                break
 
-        try:
-            with open(md_file, "r", encoding="utf-8") as f:
-                content = f.read()
+            try:
+                with open(md_file, "r", encoding="utf-8") as f:
+                    content = f.read()
 
-            meta, body_text, _ = _parse_frontmatter(content)
-            doc_id = meta.get("doc_id", md_file.stem)
+                meta, body_text, _ = _parse_frontmatter(content)
+                doc_id = meta.get("doc_id", md_file.stem)
 
-            lines = body_text.splitlines()
-            match_indices =[i for i, line in enumerate(lines) if regex.search(line)]
+                # Deduplicate: skip if already processed
+                if doc_id in seen_doc_ids:
+                    continue
 
-            if not match_indices:
-                continue
+                lines = body_text.splitlines()
+                match_indices = [i for i, line in enumerate(lines) if regex.search(line)]
 
-            total_matches += len(match_indices)
-            
-            file_header = f"\n📄[{doc_id}] ({len(match_indices)} matches)"
-            all_results.append(file_header)
-            char_count += len(file_header)
+                if not match_indices:
+                    continue
 
-            MAX_MATCHES_PER_FILE = 5
-            snippets = []
-            current_snippet =[]
-            last_idx = -100
+                seen_doc_ids.add(doc_id)
+                total_matches += len(match_indices)
 
-            for i in match_indices[:MAX_MATCHES_PER_FILE]:
-                start = max(0, i - context_lines)
-                end = min(len(lines), i + context_lines + 1)
+                file_header = f"\n📄[{doc_id}] ({len(match_indices)} matches)"
+                all_results.append(file_header)
+                char_count += len(file_header)
 
-                if start <= last_idx:
-                    current_snippet.extend(lines[last_idx:end])
-                else:
-                    if current_snippet:
-                        snippets.append("\n".join(current_snippet))
-                    current_snippet = lines[start:end]
+                MAX_MATCHES_PER_FILE = 5
+                snippets = []
+                current_snippet = []
+                last_idx = -100
 
-                last_idx = end
+                for i in match_indices[:MAX_MATCHES_PER_FILE]:
+                    start = max(0, i - context_lines)
+                    end = min(len(lines), i + context_lines + 1)
 
-            if current_snippet:
-                snippets.append("\n".join(current_snippet))
+                    if start <= last_idx:
+                        current_snippet.extend(lines[last_idx:end])
+                    else:
+                        if current_snippet:
+                            snippets.append("\n".join(current_snippet))
+                        current_snippet = lines[start:end]
 
-            for snip in snippets:
-                formatted_snip = f"...\n{snip.strip()}\n..."
-                all_results.append(formatted_snip)
-                char_count += len(formatted_snip)
+                    last_idx = end
 
-            if len(match_indices) > MAX_MATCHES_PER_FILE:
-                overflow_msg = f"  *(+{len(match_indices) - MAX_MATCHES_PER_FILE} more matches not shown)*"
-                all_results.append(overflow_msg)
-                char_count += len(overflow_msg)
+                if current_snippet:
+                    snippets.append("\n".join(current_snippet))
 
-        except Exception as e:
-            logger.warning(f"Error searching {md_file}: {e}")
+                for snip in snippets:
+                    formatted_snip = f"...\n{snip.strip()}\n..."
+                    all_results.append(formatted_snip)
+                    char_count += len(formatted_snip)
+
+                if len(match_indices) > MAX_MATCHES_PER_FILE:
+                    overflow_msg = f"  *(+{len(match_indices) - MAX_MATCHES_PER_FILE} more matches not shown)*"
+                    all_results.append(overflow_msg)
+                    char_count += len(overflow_msg)
+
+            except Exception as e:
+                logger.warning(f"Error searching {md_file}: {e}")
 
     if not total_matches:
         return f"No matches found for pattern: {pattern}"
@@ -316,37 +396,74 @@ def grep_corpus(pattern: str, context_lines: int = 3, corpus_path: Optional[Path
     result_str = "\n".join(all_results)
     if len(result_str) > MAX_CHARS:
         result_str = result_str[:MAX_CHARS] + "\n\n[TRUNCATED: Maximum output length reached]"
-        
+
     return result_str
 
 
-def _find_file_by_doc_id(doc_id: str, corpus_path: Optional[Path] = None) -> Optional[Path]:
-    """Resolve a doc_id to its actual file path. Supports custom corpus path."""
-    corpus = _get_corpus_path(corpus_path)
-    # First try exact filename match
-    direct_path = corpus / f"{doc_id}.md"
-    if direct_path.exists():
-        return direct_path
+def _find_file_by_doc_id(
+    doc_id: str,
+    corpus_path: Optional[Path] = None,
+    global_corpus_path: Optional[Path] = None,
+) -> Optional[Path]:
+    """Resolve a doc_id to its actual file path. Supports custom corpus path with global fallback.
 
-    # Then fallback to parsing frontmatter to find the true ID
-    for md_file in corpus.glob("*.md"):
-        if md_file.stem == doc_id:
-            return md_file
-        try:
-            with open(md_file, "r", encoding="utf-8") as f:
-                meta, _, _ = _parse_frontmatter(f.read())
-                if meta.get("doc_id") == doc_id:
-                    return md_file
-        except Exception:
-            pass
-            
+    Search order:
+    1. Tenant-specific corpus (corpus_path)
+    2. Global corpus (global_corpus_path) - for shared skills and base documents
+
+    Args:
+        doc_id: Document ID to find
+        corpus_path: Primary corpus directory (tenant-specific)
+        global_corpus_path: Global corpus for shared documents (fallback)
+
+    Returns:
+        Path to the document file, or None if not found
+    """
+    corpus = _get_corpus_path(corpus_path)
+
+    # Search paths in priority order
+    search_paths = [corpus]
+    if global_corpus_path and global_corpus_path != corpus:
+        search_paths.append(global_corpus_path)
+
+    for search_corpus in search_paths:
+        # First try exact filename match
+        direct_path = search_corpus / f"{doc_id}.md"
+        if direct_path.exists():
+            return direct_path
+
+        # Then fallback to parsing frontmatter to find the true ID
+        for md_file in search_corpus.glob("*.md"):
+            if md_file.stem == doc_id:
+                return md_file
+            try:
+                with open(md_file, "r", encoding="utf-8") as f:
+                    meta, _, _ = _parse_frontmatter(f.read())
+                    if meta.get("doc_id") == doc_id:
+                        return md_file
+            except Exception:
+                pass
+
     return None
 
 
-def read_document(doc_id: str, corpus_path: Optional[Path] = None) -> str:
-    """Read the full content of a document by doc_id. Supports custom corpus path."""
-    target_file = _find_file_by_doc_id(doc_id, corpus_path)
-    
+def read_document(
+    doc_id: str,
+    corpus_path: Optional[Path] = None,
+    global_corpus_path: Optional[Path] = None,
+) -> str:
+    """Read the full content of a document by doc_id. Supports custom corpus path with global fallback.
+
+    Args:
+        doc_id: Document ID to read
+        corpus_path: Primary corpus directory (tenant-specific)
+        global_corpus_path: Global corpus for shared documents (fallback)
+
+    Returns:
+        Document content string, or error message if not found
+    """
+    target_file = _find_file_by_doc_id(doc_id, corpus_path, global_corpus_path)
+
     if not target_file:
         return f"Error: Document '{doc_id}' not found"
 
@@ -362,9 +479,26 @@ def read_document(doc_id: str, corpus_path: Optional[Path] = None) -> str:
         return f"Error reading document: {e}"
 
 
-def read_lines(doc_id: str, start_line: int, end_line: int, corpus_path: Optional[Path] = None) -> str:
-    """Read a specific line range from a document. Supports custom corpus path."""
-    target_file = _find_file_by_doc_id(doc_id, corpus_path)
+def read_lines(
+    doc_id: str,
+    start_line: int,
+    end_line: int,
+    corpus_path: Optional[Path] = None,
+    global_corpus_path: Optional[Path] = None,
+) -> str:
+    """Read a specific line range from a document. Supports custom corpus path with global fallback.
+
+    Args:
+        doc_id: Document ID to read
+        start_line: Start line number (1-indexed)
+        end_line: End line number (1-indexed)
+        corpus_path: Primary corpus directory (tenant-specific)
+        global_corpus_path: Global corpus for shared documents (fallback)
+
+    Returns:
+        Document lines string, or error message if not found
+    """
+    target_file = _find_file_by_doc_id(doc_id, corpus_path, global_corpus_path)
 
     if not target_file:
         return f"Error: Document '{doc_id}' not found"
