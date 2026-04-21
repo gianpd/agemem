@@ -289,7 +289,17 @@ class ToolExecutor:
         try:
             from tools.corpus import read_document
             doc_id = arguments.get("doc_id", "")
-            return read_document(doc_id, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
+            offset = arguments.get("offset", 0)
+            limit = arguments.get("limit")
+            truncate_on_byte_limit = arguments.get("truncate_on_byte_limit", False)
+            return read_document(
+                doc_id,
+                offset=offset,
+                limit=limit,
+                truncate_on_byte_limit=truncate_on_byte_limit,
+                corpus_path=self._corpus_path,
+                global_corpus_path=self._global_corpus_path
+            )
         except Exception as e:
             return f"[TOOL ERROR] read_document failed: {e}"
 

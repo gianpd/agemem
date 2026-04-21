@@ -93,7 +93,7 @@ class TestToolExecutor:
             mock_list.assert_called_once()
 
     def test_execute_read_document(self):
-        """read_document tool works."""
+        """read_document tool works with pagination parameters."""
         with patch("tools.corpus.read_document") as mock_read:
             mock_read.return_value = "document content"
 
@@ -101,7 +101,14 @@ class TestToolExecutor:
 
             assert result.success
             assert result.output == "document content"
-            mock_read.assert_called_once_with("test_doc", corpus_path=None, global_corpus_path=None)
+            mock_read.assert_called_once_with(
+                "test_doc",
+                offset=0,
+                limit=None,
+                truncate_on_byte_limit=False,
+                corpus_path=None,
+                global_corpus_path=None
+            )
 
     def test_execute_with_side_effects(self):
         """Tools can return side effects."""

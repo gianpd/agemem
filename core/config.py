@@ -84,6 +84,21 @@ CHARS_PER_TOKEN = 3.5
 MAX_READ_LINES = 75
 
 # ─────────────────────────────────────────────────────────────
+# CONFIG — Corpus Read Protection (Multi-layer)
+# ─────────────────────────────────────────────────────────────
+CORPUS_READ_MAX_BYTES = int(os.getenv("CORPUS_READ_MAX_BYTES", "262144"))  # 256KB
+"""Maximum output bytes for read_document. Prevents context explosion."""
+
+CORPUS_READ_MAX_TOKENS = int(os.getenv("CORPUS_READ_MAX_TOKENS", "25000"))
+"""Maximum estimated tokens for read output. Layer 2 protection."""
+
+CORPUS_READ_DEFAULT_LINES = int(os.getenv("CORPUS_READ_DEFAULT_LINES", "2000"))
+"""Default line limit when no offset/limit specified."""
+
+CORPUS_READ_FAST_PATH_THRESHOLD = int(os.getenv("CORPUS_READ_FAST_PATH_THRESHOLD", "10485760"))  # 10MB
+"""Files larger than this use streaming path to avoid memory issues."""
+
+# ─────────────────────────────────────────────────────────────
 # CONFIG — Tools
 # ─────────────────────────────────────────────────────────────
 ALPHA_VANTAGE_API_KEY = os.getenv("ALPHA_VANTAGE_API_KEY")
