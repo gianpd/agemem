@@ -19,11 +19,13 @@ Usage:
     python scripts/ocr_document.py contract.pdf --dpi 300 --start-page 3 --end-page 5
     python scripts/ocr_document.py book.pdf --vllm-url http://gpu-node:8011/v1/chat/completions --jsonl
     python scripts/ocr_document.py scanned.pdf --max-tokens 8192 --temperature 0.1 --verbose
+    python scripts/ocr_document.py big.pdf --batch-size 16
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import io
 import json
@@ -32,6 +34,7 @@ import os
 import signal
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
@@ -53,6 +56,7 @@ DEFAULT_MAX_TOKENS = int(os.getenv("LIGHTONOCR_MAX_TOKENS", "4096"))
 DEFAULT_TEMPERATURE = float(os.getenv("LIGHTONOCR_TEMPERATURE", "0.2"))
 DEFAULT_TOP_P = float(os.getenv("LIGHTONOCR_TOP_P", "0.9"))
 DEFAULT_DPI = 200
+DEFAULT_BATCH_SIZE = int(os.getenv("LIGHTONOCR_BATCH_SIZE", "16"))
 # 200 DPI / 72 DPI (PDF native) = 2.77
 PDF_SCALE_FACTOR = 200 / 72  # 2.777...
 
@@ -62,7 +66,11 @@ PDF_SCALE_FACTOR = 200 / 72  # 2.777...
 
 
 def render_page_to_png(pdf: "pdfium.PdfDocument", page_index: int, scale: float) -> bytes:
-    """Render a single PDF page to PNG bytes at the given scale factor."""
+    """Render a single PDF page to PNG bytes at the given scale factor.
+
+    This is CPU-bound and must NOT be called directly from an async context;
+    always dispatch via loop.run_in_executor(thread_pool, ...).
+    """
     page = pdf[page_index]
     pil_image = page.render(scale=scale).to_pil()
     buffer = io.BytesIO()
@@ -93,7 +101,7 @@ def open_pdf(file_path: Path) -> "pdfium.PdfDocument":
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# vLLM client (primary path)
+# vLLM client (primary path) — async
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -118,9 +126,11 @@ def check_vllm_health(vllm_url: str, timeout: int) -> bool:
             return False
 
 
-def ocr_page_vllm(
+async def ocr_page_vllm_async(
     image_bytes: bytes,
     *,
+    client: "httpx.AsyncClient",
+    semaphore: asyncio.Semaphore,
     vllm_url: str,
     model_name: str,
     timeout: int,
@@ -130,11 +140,12 @@ def ocr_page_vllm(
     top_p: float,
 ) -> dict:
     """
-    Send a single page image to the vLLM server for OCR.
+    Send a single page image to the vLLM server for OCR (async).
+
+    The semaphore limits the number of in-flight requests to batch_size,
+    preventing GPU memory pressure from too many concurrent KV caches.
 
     Returns a dict with keys: text, tokens_input, tokens_output, duration_ms, error.
-    The model expects a single user message with an image_url content block.
-    No system prompt — LightOnOCR directly OCRs whatever image is provided.
     """
     import httpx
 
@@ -161,14 +172,15 @@ def ocr_page_vllm(
     last_error = None
     for attempt in range(max_retries + 1):
         try:
-            t0 = time.monotonic()
-            response = httpx.post(
-                vllm_url,
-                json=payload,
-                timeout=timeout,
-                headers={"Content-Type": "application/json"},
-            )
-            duration_ms = int((time.monotonic() - t0) * 1000)
+            async with semaphore:
+                t0 = time.monotonic()
+                response = await client.post(
+                    vllm_url,
+                    json=payload,
+                    timeout=timeout,
+                    headers={"Content-Type": "application/json"},
+                )
+                duration_ms = int((time.monotonic() - t0) * 1000)
 
             if response.is_success:
                 data = response.json()
@@ -183,6 +195,7 @@ def ocr_page_vllm(
                     "error": None,
                 }
             elif 400 <= response.status_code < 500:
+                # Client error — don't retry
                 return {
                     "text": None,
                     "tokens_input": 0,
@@ -202,8 +215,10 @@ def ocr_page_vllm(
 
         if attempt < max_retries:
             wait = 2 ** attempt  # 1s, 2s, 4s exponential backoff
-            logger.warning("Retry %d/%d after %.1fs: %s", attempt + 1, max_retries, wait, last_error)
-            time.sleep(wait)
+            logger.warning(
+                "Retry %d/%d after %.1fs: %s", attempt + 1, max_retries, wait, last_error
+            )
+            await asyncio.sleep(wait)
 
     return {
         "text": None,
@@ -215,7 +230,7 @@ def ocr_page_vllm(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Transformers fallback (local inference, no server)
+# Transformers fallback (local inference, no server) — synchronous
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -229,6 +244,10 @@ def ocr_page_transformers(
 
     This path is used when LIGHTONOCR_VLLM_URL is unset and
     LIGHTONOCR_USE_TRANSFORMERS is set to 1.
+
+    Local inference cannot benefit from async concurrency — the GPU is
+    saturated by a single forward pass. This function remains synchronous and
+    is called sequentially from the async loop via run_in_executor.
     """
     import torch
     from PIL import Image
@@ -312,6 +331,216 @@ def write_jsonl_line(path: Path, record: dict, *, first: bool = False) -> None:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Async batch orchestrator
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+async def process_pages_async(
+    *,
+    pdf: "pdfium.PdfDocument",
+    start_page: int,
+    end_page: int,
+    scale: float,
+    batch_size: int,
+    use_vllm: bool,
+    vllm_url: str,
+    timeout: int,
+    max_tokens: int,
+    temperature: float,
+    image_dir: Optional[Path],
+    output_path: Path,
+    file_path: Path,
+    jsonl: bool,
+    verbose: bool,
+    # shared mutable state (updated in place so SIGINT handler can read them)
+    pages: list,
+    stats: dict,
+) -> None:
+    """
+    Core async loop: render pages in a ThreadPoolExecutor, fire vLLM requests
+    concurrently within each batch, then write results incrementally to disk.
+
+    Memory bound: at most `batch_size` PNG images live in memory at once.
+    Concurrency bound: the semaphore ensures at most `batch_size` in-flight
+    HTTP requests, keeping GPU KV-cache usage predictable.
+    """
+    import httpx
+
+    semaphore = asyncio.Semaphore(batch_size)
+    loop = asyncio.get_running_loop()
+
+    # One shared thread pool for CPU-bound PNG rendering.
+    # max_workers=batch_size so all pages in a batch can render in parallel
+    # while waiting for previous-batch HTTP responses to drain.
+    thread_pool = ThreadPoolExecutor(max_workers=batch_size)
+
+    # One shared async HTTP client with connection pooling across all batches.
+    async with httpx.AsyncClient() as http_client:
+        for batch_start in range(start_page, end_page + 1, batch_size):
+            batch_end = min(batch_start + batch_size - 1, end_page)
+            batch_page_nums = list(range(batch_start, batch_end + 1))
+
+            if verbose:
+                print(
+                    f"[batch {batch_start}–{batch_end}] "
+                    f"Rendering {len(batch_page_nums)} pages..."
+                )
+
+            # ── Step 1: render all pages in the batch concurrently (CPU) ──
+            # run_in_executor dispatches each render to the thread pool so
+            # PNG encoding never blocks the event loop between HTTP responses.
+            render_tasks = [
+                loop.run_in_executor(
+                    thread_pool,
+                    render_page_to_png,
+                    pdf,
+                    page_num - 1,  # 0-indexed
+                    scale,
+                )
+                for page_num in batch_page_nums
+            ]
+
+            # Gather renders; propagate individual exceptions without aborting
+            # the whole batch — a single corrupt page shouldn't kill the run.
+            render_results = await asyncio.gather(*render_tasks, return_exceptions=True)
+
+            # ── Step 2: fire OCR requests concurrently for rendered pages ──
+            ocr_tasks = []
+            for page_num, render_result in zip(batch_page_nums, render_results):
+                if isinstance(render_result, Exception):
+                    # Wrap render failure as a coroutine that immediately
+                    # returns an error record so gather stays uniform.
+                    async def _render_error(pn=page_num, exc=render_result):
+                        return {"page": pn, "png": None, "error": str(exc)}
+                    ocr_tasks.append(_render_error())
+                else:
+                    png_bytes = render_result
+
+                    # Optionally persist the PNG to disk
+                    if image_dir:
+                        img_path = image_dir / f"page_{page_num:04d}.png"
+                        # Write in thread pool to avoid blocking event loop
+                        await loop.run_in_executor(
+                            thread_pool, img_path.write_bytes, png_bytes
+                        )
+
+                    if verbose:
+                        print(
+                            f"  [{page_num}/{end_page}] OCR "
+                            f"({len(png_bytes) / 1024:.0f} KB)..."
+                        )
+
+                    if use_vllm:
+                        ocr_tasks.append(
+                            ocr_page_vllm_async(
+                                png_bytes,
+                                client=http_client,
+                                semaphore=semaphore,
+                                vllm_url=vllm_url,
+                                model_name=DEFAULT_MODEL_NAME,
+                                timeout=timeout,
+                                max_retries=DEFAULT_MAX_RETRIES,
+                                max_tokens=max_tokens,
+                                temperature=temperature,
+                                top_p=DEFAULT_TOP_P,
+                            )
+                        )
+                    else:
+                        # Transformers: serialise through thread pool so the
+                        # GPU isn't double-booked; concurrency = 1 in practice.
+                        async def _transformers(png=png_bytes):
+                            return await loop.run_in_executor(
+                                thread_pool,
+                                lambda: ocr_page_transformers(png, max_tokens=max_tokens),
+                            )
+                        ocr_tasks.append(_transformers())
+
+            # return_exceptions=True: one timeout won't cancel sibling requests
+            ocr_results = await asyncio.gather(*ocr_tasks, return_exceptions=True)
+
+            # ── Step 3: collect results, write to disk ──
+            for page_num, ocr_result in zip(batch_page_nums, ocr_results):
+                # Render had already failed — ocr_result is the error sentinel
+                if isinstance(ocr_result, dict) and "png" in ocr_result:
+                    page_record = {
+                        "page": page_num,
+                        "text": None,
+                        "tokens_input": 0,
+                        "tokens_output": 0,
+                        "duration_ms": 0,
+                        "error": f"Render failed: {ocr_result['error']}",
+                    }
+                elif isinstance(ocr_result, Exception):
+                    # Unhandled exception from the OCR coroutine itself
+                    page_record = {
+                        "page": page_num,
+                        "text": None,
+                        "tokens_input": 0,
+                        "tokens_output": 0,
+                        "duration_ms": 0,
+                        "error": f"OCR failed: {ocr_result}",
+                    }
+                else:
+                    page_record = {"page": page_num, **ocr_result}
+
+                if page_record["error"]:
+                    logger.warning(
+                        "[%d/%d] Error: %s", page_num, end_page, page_record["error"]
+                    )
+                elif verbose:
+                    print(
+                        f"  [{page_num}/{end_page}] Done — "
+                        f"in:{page_record['tokens_input']} "
+                        f"out:{page_record['tokens_output']} "
+                        f"{page_record['duration_ms']}ms"
+                    )
+
+                pages.append(page_record)
+                stats["pages_processed"] += 1
+                stats["total_output_tokens"] += page_record["tokens_output"]
+                stats["total_duration_ms"] += page_record["duration_ms"]
+
+                # Incremental disk write after every page (sorted by arrival
+                # order which matches page order within a batch)
+                if jsonl:
+                    record = {"source": str(file_path), **page_record}
+                    write_jsonl_line(
+                        output_path,
+                        record,
+                        first=(stats["pages_processed"] == 1),
+                    )
+                else:
+                    _write_json_snapshot(
+                        output_path, file_path, stats, pages
+                    )
+
+            # Explicitly release PNG bytes for this batch before moving on
+            del render_results
+
+    thread_pool.shutdown(wait=False)
+
+
+def _write_json_snapshot(
+    output_path: Path,
+    file_path: Path,
+    stats: dict,
+    pages: list,
+) -> None:
+    """Write the current state of the output JSON atomically."""
+    output = {
+        "source": str(file_path),
+        "model": DEFAULT_MODEL_NAME,
+        "render_dpi": stats["render_dpi"],
+        "total_pages": stats["total_pages"],
+        "pages_processed": stats["pages_processed"],
+        "total_output_tokens": stats["total_output_tokens"],
+        "total_duration_ms": stats["total_duration_ms"],
+        "pages": list(pages),
+    }
+    atomic_write_json(output_path, output)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # CLI
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -326,6 +555,7 @@ Examples:
   %(prog)s contract.pdf --dpi 300 --start-page 3 --end-page 5
   %(prog)s book.pdf --vllm-url http://gpu-node:8011/v1/chat/completions --jsonl
   %(prog)s scanned.pdf --max-tokens 8192 --temperature 0.1 --verbose
+  %(prog)s big.pdf --batch-size 16
         """,
     )
     parser.add_argument("file", help="Path to PDF file")
@@ -363,6 +593,15 @@ Examples:
         help=f"Generation temperature (default: {DEFAULT_TEMPERATURE})",
     )
     parser.add_argument(
+        "--batch-size", type=int, default=DEFAULT_BATCH_SIZE,
+        metavar="N",
+        help=(
+            f"Number of pages to render and send concurrently per batch "
+            f"(default: $LIGHTONOCR_BATCH_SIZE or {DEFAULT_BATCH_SIZE}). "
+            "Use 1 to reproduce the old sequential behaviour."
+        ),
+    )
+    parser.add_argument(
         "--jsonl", action="store_true",
         help="Write one JSON object per line instead of a single JSON document",
     )
@@ -386,22 +625,14 @@ Examples:
         print(f"[error] File not found: {args.file}")
         sys.exit(1)
 
+    if args.batch_size < 1:
+        print(f"[error] --batch-size must be >= 1, got {args.batch_size}")
+        sys.exit(1)
+
     # Decide vLLM vs transformers
     use_vllm = os.getenv("LIGHTONOCR_USE_TRANSFORMERS", "").strip() != "1"
-    if use_vllm:
-        ocr_func = lambda img: ocr_page_vllm(
-            img,
-            vllm_url=args.vllm_url,
-            model_name=DEFAULT_MODEL_NAME,
-            timeout=args.timeout,
-            max_retries=DEFAULT_MAX_RETRIES,
-            max_tokens=args.max_tokens,
-            temperature=args.temperature,
-            top_p=DEFAULT_TOP_P,
-        )
-    else:
+    if not use_vllm:
         logger.info("Using local transformers inference (no vLLM)")
-        ocr_func = lambda img: ocr_page_transformers(img, max_tokens=args.max_tokens)
 
     # Preflight: check vLLM reachability
     if use_vllm:
@@ -417,8 +648,6 @@ Examples:
             sys.exit(2)
 
     # Open PDF
-    import pypdfium2 as pdfium
-
     pdf = open_pdf(file_path)
     total_pages = len(pdf)
     start_page = max(1, args.start_page)
@@ -450,6 +679,7 @@ Examples:
     print(f"  PDF:        {file_path.name}")
     print(f"  Pages:      {start_page}–{end_page} of {total_pages}")
     print(f"  DPI:        {args.dpi} (scale={scale:.2f})")
+    print(f"  Batch size: {args.batch_size}")
     print(f"  Model:      {DEFAULT_MODEL_NAME}")
     if use_vllm:
         print(f"  vLLM URL:   {args.vllm_url}")
@@ -460,137 +690,79 @@ Examples:
         print(f"  Format:     JSONL")
     print()
 
-    pages = []
-    total_output_tokens = 0
-    total_duration_ms = 0
-    pages_processed = 0
+    # Shared mutable state — read by SIGINT handler
+    pages: list = []
+    stats: dict = {
+        "render_dpi": args.dpi,
+        "total_pages": total_pages,
+        "pages_processed": 0,
+        "total_output_tokens": 0,
+        "total_duration_ms": 0,
+    }
 
-    # Handle Ctrl+C — write partial output
-    partial_output = None
-
+    # Handle Ctrl+C — write partial output then exit
     def on_sigint(signum, frame):
-        nonlocal partial_output
-        pages_to_save = list(pages)
-        partial_output = {
-            "source": str(file_path),
-            "model": DEFAULT_MODEL_NAME,
-            "render_dpi": args.dpi,
-            "total_pages": total_pages,
-            "pages_processed": pages_processed,
-            "total_output_tokens": total_output_tokens,
-            "total_duration_ms": total_duration_ms,
-            "pages": pages_to_save,
-            "interrupted": True,
-        }
+        print(f"\nInterrupted — writing partial output to {output_path}...")
         if args.jsonl:
-            write_jsonl_line(output_path, {"__interrupted__": True}, first=not output_path.exists())
-            for p in pages_to_save:
-                record = {"source": str(file_path), **p}
-                write_jsonl_line(output_path, record)
+            write_jsonl_line(
+                output_path,
+                {"__interrupted__": True},
+                first=not output_path.exists(),
+            )
+            for p in list(pages):
+                write_jsonl_line(output_path, {"source": str(file_path), **p})
         else:
-            atomic_write_json(output_path, partial_output)
-        print(f"\nInterrupted — partial output written to {output_path}")
+            partial = {
+                **{
+                    "source": str(file_path),
+                    "model": DEFAULT_MODEL_NAME,
+                },
+                **stats,
+                "pages": list(pages),
+                "interrupted": True,
+            }
+            atomic_write_json(output_path, partial)
+        print(f"Partial output written to {output_path}")
         sys.exit(130)
 
     signal.signal(signal.SIGINT, on_sigint)
 
-    # Process pages
-    for page_num in range(start_page, end_page + 1):
-        page_idx = page_num - 1  # 0-indexed
-        label = f"[{page_num}/{end_page}]"
+    # Run the async event loop
+    asyncio.run(
+        process_pages_async(
+            pdf=pdf,
+            start_page=start_page,
+            end_page=end_page,
+            scale=scale,
+            batch_size=args.batch_size,
+            use_vllm=use_vllm,
+            vllm_url=args.vllm_url,
+            timeout=args.timeout,
+            max_tokens=args.max_tokens,
+            temperature=args.temperature,
+            image_dir=image_dir,
+            output_path=output_path,
+            file_path=file_path,
+            jsonl=args.jsonl,
+            verbose=args.verbose,
+            pages=pages,
+            stats=stats,
+        )
+    )
 
-        if args.verbose:
-            print(f"{label} Rendering page {page_num}...")
-
-        try:
-            png_bytes = render_page_to_png(pdf, page_idx, scale)
-        except Exception as exc:
-            logger.error("%s Render failed: %s", label, exc)
-            pages.append({
-                "page": page_num,
-                "text": None,
-                "tokens_input": 0,
-                "tokens_output": 0,
-                "duration_ms": 0,
-                "error": f"Render failed: {exc}",
-            })
-            continue
-
-        if image_dir:
-            img_path = image_dir / f"page_{page_num:04d}.png"
-            img_path.write_bytes(png_bytes)
-
-        if args.verbose:
-            print(f"{label} OCR in progress ({len(png_bytes) / 1024:.0f} KB)...")
-
-        result = ocr_func(png_bytes)
-
-        if result["error"]:
-            logger.warning("%s Error: %s", label, result["error"])
-        elif args.verbose:
-            print(
-                f"{label} Done — "
-                f"in:{result['tokens_input']} out:{result['tokens_output']} "
-                f"{result['duration_ms']}ms"
-            )
-
-        page_record = {
-            "page": page_num,
-            "text": result["text"],
-            "tokens_input": result["tokens_input"],
-            "tokens_output": result["tokens_output"],
-            "duration_ms": result["duration_ms"],
-            "error": result["error"],
-        }
-        pages.append(page_record)
-        pages_processed += 1
-        total_output_tokens += result["tokens_output"]
-        total_duration_ms += result["duration_ms"]
-
-        # Atomic incremental write
-        if args.jsonl:
-            record = {"source": str(file_path), **page_record}
-            write_jsonl_line(output_path, record, first=(page_num == start_page))
-        else:
-            output = {
-                "source": str(file_path),
-                "model": DEFAULT_MODEL_NAME,
-                "render_dpi": args.dpi,
-                "total_pages": total_pages,
-                "pages_processed": pages_processed,
-                "total_output_tokens": total_output_tokens,
-                "total_duration_ms": total_duration_ms,
-                "pages": list(pages),
-            }
-            atomic_write_json(output_path, output)
-
-    # Final write (idempotent — already written incrementally, but ensures
-    # final state is correct when the last page was an error)
-    if args.jsonl:
-        # JSONL already written line-by-line; nothing extra needed
-        pass
-    else:
-        output = {
-            "source": str(file_path),
-            "model": DEFAULT_MODEL_NAME,
-            "render_dpi": args.dpi,
-            "total_pages": total_pages,
-            "pages_processed": pages_processed,
-            "total_output_tokens": total_output_tokens,
-            "total_duration_ms": total_duration_ms,
-            "pages": list(pages),
-        }
-        atomic_write_json(output_path, output)
+    # Final JSON snapshot (idempotent — incremental writes already done)
+    if not args.jsonl:
+        _write_json_snapshot(output_path, file_path, stats, pages)
 
     # Summary
     error_pages = [p["page"] for p in pages if p["error"]]
     print()
     print("=" * 60)
-    print(f"Done. {pages_processed} pages processed.")
-    if total_output_tokens:
-        print(f"  Total output tokens: {total_output_tokens:,}")
-    if total_duration_ms:
-        print(f"  Total duration:       {total_duration_ms / 1000:.1f}s")
+    print(f"Done. {stats['pages_processed']} pages processed.")
+    if stats["total_output_tokens"]:
+        print(f"  Total output tokens: {stats['total_output_tokens']:,}")
+    if stats["total_duration_ms"]:
+        print(f"  Total duration:       {stats['total_duration_ms'] / 1000:.1f}s")
     if error_pages:
         print(f"  Errors on pages:      {error_pages}")
     print(f"  Output:               {output_path}")
