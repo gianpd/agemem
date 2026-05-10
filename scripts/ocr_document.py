@@ -22,6 +22,7 @@ Usage:
     python scripts/ocr_document.py big.pdf --batch-size 16
 """
 
+
 from __future__ import annotations
 
 import argparse
@@ -64,14 +65,45 @@ PDF_SCALE_FACTOR = 200 / 72  # 2.777...
 # PDF rendering
 # ─────────────────────────────────────────────────────────────────────────────
 
+import threading as _threading
 
-def render_page_to_png(pdf: "pdfium.PdfDocument", page_index: int, scale: float) -> bytes:
+_thread_local = _threading.local()
+
+
+def _get_thread_pdf(pdf_bytes: bytes):
+    """Return a thread-local PdfDocument, creating it once per thread.
+
+    PDFium is NOT thread-safe.  Creating a fresh PdfDocument per page call
+    from multiple threads concurrently corrupts PDFium's internal state,
+    eventually causing "Data format error" on every subsequent call after
+    enough pages have been processed (issue observed at ~2600 pages with
+    batch_size=16).
+
+    Caching one PdfDocument per thread via threading.local() caps the total
+    number of PdfDocument instances at the thread-pool worker count instead
+    of the total page count, and keeps each instance confined to its own
+    thread — satisfying PDFium's single-thread requirement.
+    """
+    import pypdfium2 as pdfium
+
+    doc = getattr(_thread_local, "doc", None)
+    if doc is None:
+        doc = pdfium.PdfDocument(pdf_bytes)
+        _thread_local.doc = doc
+    return doc
+
+
+def render_page_to_png(pdf_bytes: bytes, page_index: int, scale: float) -> bytes:
     """Render a single PDF page to PNG bytes at the given scale factor.
+
+    Uses a thread-local PdfDocument so each worker thread creates at most
+    one instance, avoiding PDFium thread-safety corruption.
 
     This is CPU-bound and must NOT be called directly from an async context;
     always dispatch via loop.run_in_executor(thread_pool, ...).
     """
-    page = pdf[page_index]
+    doc = _get_thread_pdf(pdf_bytes)
+    page = doc[page_index]
     pil_image = page.render(scale=scale).to_pil()
     buffer = io.BytesIO()
     pil_image.save(buffer, format="PNG")
@@ -337,7 +369,7 @@ def write_jsonl_line(path: Path, record: dict, *, first: bool = False) -> None:
 
 async def process_pages_async(
     *,
-    pdf: "pdfium.PdfDocument",
+    pdf_bytes: bytes,
     start_page: int,
     end_page: int,
     scale: float,
@@ -393,7 +425,7 @@ async def process_pages_async(
                 loop.run_in_executor(
                     thread_pool,
                     render_page_to_png,
-                    pdf,
+                    pdf_bytes,
                     page_num - 1,  # 0-indexed
                     scale,
                 )
@@ -648,7 +680,12 @@ Examples:
             sys.exit(2)
 
     # Open PDF
-    pdf = open_pdf(file_path)
+    # Read the PDF bytes once here in the main thread.  open_pdf validates the
+    # file and gives us the page count; the PdfDocument it returns is only used
+    # here and is never shared with worker threads.  Each render worker opens
+    # its own PdfDocument from the same bytes — PDFium is not thread-safe.
+    pdf_bytes = file_path.read_bytes()
+    pdf = open_pdf(file_path)   # validation + page count only
     total_pages = len(pdf)
     start_page = max(1, args.start_page)
     end_page = min(args.end_page or total_pages, total_pages)
@@ -730,7 +767,7 @@ Examples:
     # Run the async event loop
     asyncio.run(
         process_pages_async(
-            pdf=pdf,
+            pdf_bytes=pdf_bytes,
             start_page=start_page,
             end_page=end_page,
             scale=scale,
