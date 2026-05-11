@@ -291,3 +291,39 @@ class QuickChatResponse(BaseModel):
         description="Corpus snippets used to ground the response.",
     )
     latency_ms: float = Field(description="End-to-end latency in milliseconds")
+
+
+# ── Embed / Prezziari Search Endpoints ──────────────────────────────────────────
+
+
+class EmbedRequest(BaseModel):
+    """Request body for embedding-based prezziari search."""
+
+    text: str = Field(..., min_length=1, description="Natural-language description to match")
+    top_k: int = Field(default=3, ge=1, le=20, description="Number of results to return")
+    prezziario_path: str | None = Field(
+        default=None,
+        description="Optional path to prezziari parquet file (defaults to PREZZIARI_PARQUET_PATH env var)",
+    )
+
+
+class EmbedResult(BaseModel):
+    """A single prezziari match result."""
+
+    rank: int = Field(description="Result rank (1-based)")
+    index: int = Field(description="Row index in the prezziari parquet")
+    tariff_code: str = Field(description="Tariff code (e.g. CAM26_A00.010.100.A)")
+    description: str = Field(description="Item description")
+    unit: str = Field(description="Unit of measure")
+    price: float = Field(description="Unit price in euros")
+    score: float = Field(description="Cosine similarity score (0-1)")
+    score_pct: str = Field(description="Cosine similarity as percentage")
+    is_section_header: bool = Field(default=False, description="True if this is a section header, not a priced item")
+
+
+class EmbedResponse(BaseModel):
+    """Response body for embedding-based prezziari search."""
+
+    query: str = Field(description="Original query text")
+    results: list[EmbedResult] = Field(default_factory=list, description="Ranked search results")
+    index_size: int = Field(description="Total vectors in the FAISS index")

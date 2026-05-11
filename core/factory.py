@@ -123,6 +123,7 @@ class OrchestratorFactory:
         persist_dir: Optional[Path] = None,
         corpus_path: Optional[Path] = None,
         tools_override: Optional[list[dict]] = None,
+        llm_override: Optional[dict[str, str | int | float]] = None,
     ) -> Orchestrator:
         """Build an Orchestrator from a YAML config file.
 
@@ -138,6 +139,8 @@ class OrchestratorFactory:
             corpus_path: Explicit corpus directory override. If None, derived from
                          persist_dir using the users/tenants convention.
             tools_override: Custom tool list to use instead of YAML-resolved tools.
+            llm_override: Optional LLM config override (model, temperature, max_tokens).
+                          Used for per-tenant model selection.
 
         Returns:
             Configured Orchestrator instance.
@@ -145,9 +148,21 @@ class OrchestratorFactory:
         cfg = load_config(yaml_path)
 
         # Create LLM clients from YAML config
-        from core.llm_factory import LLMClientFactory
+        from core.llm_factory import LLMClientFactory, LLMConfig
 
         main_llm_config = to_llm_config(cfg)
+
+        # Apply tenant-level LLM override if provided
+        if llm_override:
+            main_llm_config = LLMConfig(
+                base_url=llm_override.get("base_url", main_llm_config.base_url),
+                model=llm_override.get("model", main_llm_config.model),
+                max_tokens=llm_override.get("max_tokens", main_llm_config.max_tokens),
+                temperature=llm_override.get("temperature", main_llm_config.temperature),
+                api_key=llm_override.get("api_key", main_llm_config.api_key),
+                timeout=llm_override.get("timeout", main_llm_config.timeout),
+            )
+
         factory = LLMClientFactory(main_llm_config)
         main_llm = factory.create()
 

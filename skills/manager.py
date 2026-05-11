@@ -46,9 +46,22 @@ class SkillManager:
         if corpus_path is None:
             corpus_path = self._config.SKILL_CORPUS_PATH
 
+        corpus_skills = []  # Initialize before conditional to prevent NameError
         if corpus_path:
             corpus_skills = load_skills_from_corpus(corpus_path, skip_isolated=skip_isolated)
-            self._skills.extend(corpus_skills)
+
+        # Deduplication: later load wins (tenant override semantics)
+        skill_index = {s.skill_id: i for i, s in enumerate(self._skills)}
+        for skill in corpus_skills:
+            if skill.skill_id in skill_index:
+                # Replace existing skill (tenant override)
+                self._skills[skill_index[skill.skill_id]] = skill
+            else:
+                # Append new skill
+                self._skills.append(skill)
+
+        # Re-sort by priority after dedup
+        self._skills.sort(key=lambda s: s.priority, reverse=True)
 
         self._loaded = True
 

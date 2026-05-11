@@ -58,66 +58,45 @@ DEFAULT_TEMPERATURE = float(os.getenv("LIGHTONOCR_TEMPERATURE", "0.2"))
 DEFAULT_TOP_P = float(os.getenv("LIGHTONOCR_TOP_P", "0.9"))
 DEFAULT_DPI = 200
 DEFAULT_BATCH_SIZE = int(os.getenv("LIGHTONOCR_BATCH_SIZE", "16"))
-# 200 DPI / 72 DPI (PDF native) = 2.77
-PDF_SCALE_FACTOR = 200 / 72  # 2.777...
 
 # ─────────────────────────────────────────────────────────────────────────────
-# PDF rendering
+# PDF rendering (pdf2image / poppler)
 # ─────────────────────────────────────────────────────────────────────────────
 
-import threading as _threading
 
-_thread_local = _threading.local()
+def render_page_to_png(file_path: str, page_index: int, dpi: int) -> bytes:
+    """Render a single PDF page to PNG bytes using pdf2image (poppler).
 
-
-def _get_thread_pdf(pdf_bytes: bytes):
-    """Return a thread-local PdfDocument, creating it once per thread.
-
-    PDFium is NOT thread-safe.  Creating a fresh PdfDocument per page call
-    from multiple threads concurrently corrupts PDFium's internal state,
-    eventually causing "Data format error" on every subsequent call after
-    enough pages have been processed (issue observed at ~2600 pages with
-    batch_size=16).
-
-    Caching one PdfDocument per thread via threading.local() caps the total
-    number of PdfDocument instances at the thread-pool worker count instead
-    of the total page count, and keeps each instance confined to its own
-    thread — satisfying PDFium's single-thread requirement.
+    Each call spawns a pdftoppm subprocess — naturally thread-safe at any
+    concurrency level.  This is a blocking call; always dispatch via
+    loop.run_in_executor.
     """
-    import pypdfium2 as pdfium
+    from pdf2image import convert_from_path
 
-    doc = getattr(_thread_local, "doc", None)
-    if doc is None:
-        doc = pdfium.PdfDocument(pdf_bytes)
-        _thread_local.doc = doc
-    return doc
-
-
-def render_page_to_png(pdf_bytes: bytes, page_index: int, scale: float) -> bytes:
-    """Render a single PDF page to PNG bytes at the given scale factor.
-
-    Uses a thread-local PdfDocument so each worker thread creates at most
-    one instance, avoiding PDFium thread-safety corruption.
-
-    This is CPU-bound and must NOT be called directly from an async context;
-    always dispatch via loop.run_in_executor(thread_pool, ...).
-    """
-    doc = _get_thread_pdf(pdf_bytes)
-    page = doc[page_index]
-    pil_image = page.render(scale=scale).to_pil()
-    buffer = io.BytesIO()
-    pil_image.save(buffer, format="PNG")
-    return buffer.getvalue()
+    page_num = page_index + 1  # pdf2image uses 1-based page numbers
+    images = convert_from_path(
+        file_path,
+        dpi=dpi,
+        first_page=page_num,
+        last_page=page_num,
+        fmt="png",
+        thread_count=1,
+    )
+    if not images:
+        raise RuntimeError(f"pdf2image returned no image for page {page_num}")
+    buf = io.BytesIO()
+    images[0].save(buf, format="PNG")
+    return buf.getvalue()
 
 
-def open_pdf(file_path: Path) -> "pdfium.PdfDocument":
-    """Open a PDF file. Returns PdfDocument or exits with code 3/4."""
-    import pypdfium2 as pdfium
+def open_pdf(file_path: Path) -> int:
+    """Get page count from a PDF file. Exits with code 3/4 on error."""
+    from pdf2image import pdfinfo_from_path
 
     try:
-        pdf_bytes = file_path.read_bytes()
-        pdf = pdfium.PdfDocument(pdf_bytes)
-    except pdfium.PdfiumError as e:
+        info = pdfinfo_from_path(str(file_path))
+        page_count = info.get("Pages", 0)
+    except Exception as e:
         msg = str(e).lower()
         if "password" in msg or "encrypt" in msg:
             print(f"[error] PDF is encrypted or password-protected: {e}")
@@ -125,11 +104,11 @@ def open_pdf(file_path: Path) -> "pdfium.PdfDocument":
         print(f"[error] Failed to open PDF: {e}")
         sys.exit(3)
 
-    if len(pdf) == 0:
+    if page_count == 0:
         print(f"[error] PDF has no pages: {file_path}")
         sys.exit(4)
 
-    return pdf
+    return page_count
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -165,11 +144,11 @@ async def ocr_page_vllm_async(
     semaphore: asyncio.Semaphore,
     vllm_url: str,
     model_name: str,
-    timeout: int,
-    max_retries: int,
-    max_tokens: int,
-    temperature: float,
-    top_p: float,
+    timeout: int = DEFAULT_TIMEOUT,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    temperature: float = DEFAULT_TEMPERATURE,
+    top_p: float = DEFAULT_TOP_P,
 ) -> dict:
     """
     Send a single page image to the vLLM server for OCR (async).
@@ -369,17 +348,17 @@ def write_jsonl_line(path: Path, record: dict, *, first: bool = False) -> None:
 
 async def process_pages_async(
     *,
-    pdf_bytes: bytes,
     start_page: int,
     end_page: int,
-    scale: float,
+    dpi: int,
     batch_size: int,
     use_vllm: bool,
     vllm_url: str,
     timeout: int,
-    max_tokens: int,
-    temperature: float,
-    image_dir: Optional[Path],
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    temperature: float = DEFAULT_TEMPERATURE,
+    top_p: float = DEFAULT_TOP_P,
+    image_dir: Optional[Path] = None,
     output_path: Path,
     file_path: Path,
     jsonl: bool,
@@ -401,9 +380,10 @@ async def process_pages_async(
     semaphore = asyncio.Semaphore(batch_size)
     loop = asyncio.get_running_loop()
 
-    # One shared thread pool for CPU-bound PNG rendering.
-    # max_workers=batch_size so all pages in a batch can render in parallel
-    # while waiting for previous-batch HTTP responses to drain.
+    # One shared thread pool for subprocess-based PDF rendering.
+    # pdf2image spawns pdftoppm per page — the threads mostly wait on
+    # subprocess I/O. max_workers=batch_size so all pages in a batch
+    # render concurrently while the previous batch drains.
     thread_pool = ThreadPoolExecutor(max_workers=batch_size)
 
     # One shared async HTTP client with connection pooling across all batches.
@@ -425,9 +405,9 @@ async def process_pages_async(
                 loop.run_in_executor(
                     thread_pool,
                     render_page_to_png,
-                    pdf_bytes,
+                    str(file_path),
                     page_num - 1,  # 0-indexed
-                    scale,
+                    dpi,
                 )
                 for page_num in batch_page_nums
             ]
@@ -474,7 +454,7 @@ async def process_pages_async(
                                 max_retries=DEFAULT_MAX_RETRIES,
                                 max_tokens=max_tokens,
                                 temperature=temperature,
-                                top_p=DEFAULT_TOP_P,
+                                top_p=top_p,
                             )
                         )
                     else:
@@ -679,14 +659,8 @@ Examples:
             print("        --mm-processor-cache-gb 0 --no-enable-prefix-caching")
             sys.exit(2)
 
-    # Open PDF
-    # Read the PDF bytes once here in the main thread.  open_pdf validates the
-    # file and gives us the page count; the PdfDocument it returns is only used
-    # here and is never shared with worker threads.  Each render worker opens
-    # its own PdfDocument from the same bytes — PDFium is not thread-safe.
-    pdf_bytes = file_path.read_bytes()
-    pdf = open_pdf(file_path)   # validation + page count only
-    total_pages = len(pdf)
+    # Open PDF (page count + validation)
+    total_pages = open_pdf(file_path)
     start_page = max(1, args.start_page)
     end_page = min(args.end_page or total_pages, total_pages)
 
@@ -707,15 +681,14 @@ Examples:
         image_dir = Path(f"{file_path.stem}_pages")
         image_dir.mkdir(parents=True, exist_ok=True)
 
-    # Scale factor: DPI / 72 (PDF native DPI)
-    scale = args.dpi / 72.0
+    dpi = args.dpi
 
     print("=" * 60)
     print("LightOnOCR PDF Extraction")
     print("=" * 60)
     print(f"  PDF:        {file_path.name}")
     print(f"  Pages:      {start_page}–{end_page} of {total_pages}")
-    print(f"  DPI:        {args.dpi} (scale={scale:.2f})")
+    print(f"  DPI:        {args.dpi}")
     print(f"  Batch size: {args.batch_size}")
     print(f"  Model:      {DEFAULT_MODEL_NAME}")
     if use_vllm:
@@ -767,10 +740,9 @@ Examples:
     # Run the async event loop
     asyncio.run(
         process_pages_async(
-            pdf_bytes=pdf_bytes,
             start_page=start_page,
             end_page=end_page,
-            scale=scale,
+            dpi=dpi,
             batch_size=args.batch_size,
             use_vllm=use_vllm,
             vllm_url=args.vllm_url,

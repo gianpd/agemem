@@ -27,7 +27,7 @@ _project_root = Path(__file__).resolve().parent.parent
 if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
-CAL_RE = re.compile(r"CAL\d+_\S+(?:\s+\S+)*")
+CODE_RE = re.compile(r"CA[LM]\d+_\S+(?:[.\s]+\S+)*")
 NR_RE = re.compile(r"Nr\.\s*(\d+)")
 PRICE_IN_DESC_RE = re.compile(r"euro\s*\(([^)]+)\)")
 
@@ -63,8 +63,8 @@ def parse_ocr_json(json_path: str) -> list[dict]:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def extract_code(raw_nr: str) -> str | None:
-    """Pull the CAL25_... tariff code from the first column."""
-    m = CAL_RE.search(raw_nr)
+    """Pull the tariff code (e.g. CAM26_A00.010.100.A, CAL25_01.A 01.001.001)."""
+    m = CODE_RE.search(raw_nr)
     return m.group(0) if m else None
 
 
@@ -188,10 +188,13 @@ def clean_description(desc: str) -> str:
 def merge_page_boundary_splits(raw_records: list[dict]) -> list[dict]:
     """Detect and merge table rows split across page boundaries.
 
-    When the OCR splits a row across two pages, the last row of page N has
-    an nr but no tariff code, and the first row of page N+1 has a tariff
-    code but no nr.  This pass merges those pairs so downstream extraction
-    sees complete rows.
+    Two split patterns are recognised:
+
+    1. Legacy (CAL25_ format): the last row of page N has an nr but no tariff
+       code, and the first row of page N+1 has a tariff code but no nr.
+
+    2. Modern (CAM26_ format): the last row of page N has descriptive text but
+       no tariff code, and the first row of page N+1 carries the code.
 
     Only data-like rows (non-empty unit on at least one side) are merged;
     category headers pass through unchanged.
@@ -216,10 +219,23 @@ def merge_page_boundary_splits(raw_records: list[dict]) -> list[dict]:
         nr_b = extract_nr(rec_b["raw_nr"])
         code_b = extract_code(rec_b["raw_nr"])
 
-        is_split = (
+        desc_a = (rec_a.get("raw_description") or "").strip()
+        desc_b = (rec_b.get("raw_description") or "").strip()
+
+        # Pattern 1: legacy CAL25_ format (nr-based)
+        legacy_split = (
             nr_a is not None and code_a is None
             and code_b is not None and nr_b is None
         )
+
+        # Pattern 2: modern CAM26_ format (continuation text on page boundary)
+        modern_split = (
+            code_a is None and code_b is not None
+            and len(desc_a) > 10
+            and rec_a["page"] != rec_b["page"]
+        )
+
+        is_split = legacy_split or modern_split
 
         if not is_split:
             merged.append(rec_a)
@@ -233,7 +249,7 @@ def merge_page_boundary_splits(raw_records: list[dict]) -> list[dict]:
             i += 1
             continue
 
-        # Merge: raw_nr gets both identifiers so extract_code / extract_nr work
+        # Merge: raw_nr gets both identifiers so extract_code works
         merged_raw_nr = rec_a["raw_nr"].strip() + " " + (code_b or "")
         merged_desc = (
             rec_a["raw_description"].rstrip() + " "
@@ -277,6 +293,11 @@ def build_records(raw_records: list[dict]) -> list[dict]:
 
     for rec in raw_records:
         code = extract_code(rec["raw_nr"])
+        # Fallback: extract code from description start when it's embedded there
+        if not code:
+            desc_code = extract_code(rec["raw_description"])
+            if desc_code and rec["raw_description"].startswith(desc_code):
+                code = desc_code
         nr = extract_nr(rec["raw_nr"])
         col_price = parse_price(rec["raw_price"])
         desc_prices = _extract_prices_from_desc(rec["raw_description"])
@@ -332,12 +353,12 @@ def build_records(raw_records: list[dict]) -> list[dict]:
         # Flush any unrecovered pending row
         pending = None
 
-        # ── Skip category headers ────────────────────────────────────────
+        # ── Detect section headers ─────────────────────────────────────────
+        is_header = False
         if code:
             parts = code.split(".")
             if len(parts) <= 3:
-                skipped_headers += 1
-                continue
+                is_header = True
 
         desc = clean_description(rec["raw_description"])
         if not desc or len(desc) < 10:
@@ -350,6 +371,7 @@ def build_records(raw_records: list[dict]) -> list[dict]:
             "description": desc,
             "unit": rec["unit"].strip(),
             "price": price,
+            "is_section_header": is_header,
         })
 
     print(f"  Records: {len(clean)}  (skipped {skipped_headers} headers, {skipped_no_price} no-price)")
@@ -505,6 +527,7 @@ def save_parquet(
         ],
         "unit": [r["unit"] for r in records],
         "price": [r["price"] for r in records],
+        "is_section_header": [r.get("is_section_header", False) for r in records],
     })
 
     # Store vectors as a list column — Parquet handles this natively
@@ -583,6 +606,7 @@ def main() -> None:
             ],
             "unit": [r["unit"] for r in records],
             "price": [r["price"] for r in records],
+            "is_section_header": [r.get("is_section_header", False) for r in records],
         })
         df.to_parquet(output_path, index=False)
         print(f"  Written: {output_path}  ({Path(output_path).stat().st_size / 1024:.1f} KB)")

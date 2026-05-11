@@ -31,6 +31,7 @@ class TenantConfig:
     name: str
     system_prompt_path: Path
     tools: dict[str, bool] | None = None
+    llm: dict[str, str | int | float] | None = None  # Optional model override
 
 
 class TenantNotFoundError(Exception):
@@ -82,11 +83,15 @@ class TenantRegistry:
         # tools: optional per-tenant tool overrides
         tools = raw.get("tools")
 
+        # llm: optional per-tenant model override (model, temperature, max_tokens)
+        llm = raw.get("llm")
+
         self._cache[tenant_id] = TenantConfig(
             tenant_id=tenant_id,
             name=raw.get("name", tenant_id),
             system_prompt_path=prompt_path,
             tools=tools,
+            llm=llm,
         )
 
     def get(self, tenant_id: str) -> TenantConfig:

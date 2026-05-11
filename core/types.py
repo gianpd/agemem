@@ -17,6 +17,7 @@ Design notes
 
 from __future__ import annotations
 
+import re
 import time
 import hashlib
 from dataclasses import dataclass, field
@@ -210,7 +211,10 @@ class Skill:
             return False
 
         user_lower = user_input.lower()
-        matches = sum(1 for kw in self.trigger_keywords if kw.lower() in user_lower)
+        matches = sum(
+            1 for kw in self.trigger_keywords
+            if re.search(r'\b' + re.escape(kw.lower()) + r'\b', user_lower)
+        )
         return matches >= min_matches
 
 

@@ -135,6 +135,7 @@ def _get_tenant_orchestrator(tenant_id: str, org_id: str):
             persist_dir=persist_dir,
             corpus_path=corpus_dir,
             tools_override=tools,
+            llm_override=tenant_config.llm,
         )
 
         # Swap the pinned system message with tenant's custom prompt
