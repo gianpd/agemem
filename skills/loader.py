@@ -280,9 +280,9 @@ def load_skills_from_corpus(
 
             # If no explicit triggers, try to parse from description
             if not trigger_keywords and description:
-                # Check for "Triggers for:" pattern in description
+                # Check for "Triggers for:" or "Triggers include:" pattern in description
                 triggers_match = re.search(
-                    r'Triggers\s*for:\s*([^.]+)',
+                    r'Triggers\s*(?:for|include)\s*:\s*([^.]+)',
                     description,
                     re.IGNORECASE
                 )
@@ -293,9 +293,10 @@ def load_skills_from_corpus(
                     if not trigger_keywords:
                         # Fallback: split by comma
                         trigger_keywords = [k.strip() for k in triggers_text.split(",") if k.strip()]
-                else:
-                    # Fallback: use first 5 words from description
-                    trigger_keywords = description.lower().split()[:5]
+                # No fallback to "first 5 words" — that produced garbage keywords like
+                # "of", "sub-skill", "full" that triggered on almost any input.
+                # Skills without explicit triggers simply won't auto-trigger
+                # (they can still be accessed via read_document).
 
             hint_message = extract_hint_message(frontmatter, body)
 

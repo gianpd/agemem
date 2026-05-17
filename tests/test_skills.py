@@ -338,8 +338,14 @@ Content.
 
         self.assertEqual(skills[0].skill_id, "my_custom_skill")
 
-    def test_load_skills_infers_triggers_from_description(self):
-        """load_skills_from_corpus infers triggers from description if none provided."""
+    def test_load_skills_empty_triggers_when_no_explicit_keywords(self):
+        """Skills without explicit skill_triggers/trigger_keywords get empty list (no auto-trigger).
+
+        The old behavior used "first 5 words of description" as fallback triggers,
+        which produced garbage keywords like "of", "sub-skill", "full" that matched
+        on almost any input. Skills without explicit triggers should be loaded but
+        not auto-trigger; they can still be accessed via read_document().
+        """
         skill_doc = """---
 doc_type: skill
 skill_name: Test Skill
@@ -353,8 +359,9 @@ Content.
 
         skills = load_skills_from_corpus(self.corpus_path)
 
-        # Should take first 5 words from description
-        self.assertEqual(skills[0].trigger_keywords, ["python", "machine", "learning", "ai"])
+        # Skill is loaded but has no auto-trigger keywords
+        self.assertEqual(len(skills), 1)
+        self.assertEqual(skills[0].trigger_keywords, [])
 
     def test_load_skills_uses_description_as_hint_fallback(self):
         """load_skills_from_corpus uses description when no hint extracted."""
@@ -634,8 +641,8 @@ This skill helps with web development.
             # Verify loaded
             self.assertEqual(len(manager.get_all_skills()), 2)
 
-            # Detect python-related skills
-            matches = manager.detect_skills("I need help with python")
+            # Detect python-related skills (min_matches=2 requires 2 keyword hits)
+            matches = manager.detect_skills("I need help with python coding")
             self.assertEqual(len(matches), 1)
             self.assertEqual(matches[0].skill_id, "python-help")
 

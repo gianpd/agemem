@@ -190,7 +190,7 @@ def fetch_emails(folder: str = "INBOX", limit: int = 20) -> str:
     return "\n".join(lines)
 
 
-def send_email(to: str, subject: str, body: str) -> str:
+def send_email(to: str, subject: str, body: str, custom_sender: str = None) -> str:
     """
     Send a new plain-text email via IONOS SMTP.
 
@@ -212,7 +212,7 @@ def send_email(to: str, subject: str, body: str) -> str:
     body = _truncate(body, REPLY_BODY_MAX_CHARS)
 
     msg = MIMEMultipart()
-    msg["From"] = EMAIL_ADDRESS
+    msg["From"] = custom_sender if custom_sender else EMAIL_ADDRESS
     msg["To"] = to
     msg["Subject"] = subject
     msg.attach(MIMEText(body, "plain"))
@@ -378,6 +378,10 @@ tool_definitions = [
                     "body": {
                         "type": "string",
                         "description": "Plain-text email body content."
+                    },
+                    "custom_sender": {
+                        "type": "string",
+                        "description": "A possible custom sender email address."
                     },
                 },
                 "required": ["to", "subject", "body"]

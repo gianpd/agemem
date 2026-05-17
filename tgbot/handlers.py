@@ -67,6 +67,18 @@ class Handlers:
                 pass  # ignore if edit also fails (e.g. message deleted)
 
     @staticmethod
+    def _escape_md(text: str) -> str:
+        """Escape Telegram Markdown special characters in variable content.
+
+        Characters escaped: _ * ` [ ]
+        This allows safe embedding of tool names, descriptions, and memory
+        content into otherwise hand-crafted Markdown messages.
+        """
+        for ch in ("_", "*", "`", "[", "]"):
+            text = text.replace(ch, f"\\{ch}")
+        return text
+
+    @staticmethod
     async def _safe_markdown_reply(update: Update, text: str):
         """Reply with Markdown parse mode, falling back to plain text."""
         try:
@@ -166,7 +178,7 @@ class Handlers:
             # Truncate per entry
             if len(content) > 200:
                 content = content[:200] + "..."
-            lines.append(f"{i}. `{score:.2f}` {content}")
+            lines.append(f"{i}. `{score:.2f}` {Handlers._escape_md(content)}")
 
         if total > 5:
             lines.append(f"\n_... and {total - 5} more entries_")
@@ -174,7 +186,7 @@ class Handlers:
         # Split if too long
         msg = "\n".join(lines)
         for chunk in split_long_message(msg):
-            await update.message.reply_text(chunk, parse_mode="Markdown")
+            await Handlers._safe_markdown_reply(update, chunk)
 
     async def stats(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle /stats — show STM stats."""
@@ -227,11 +239,11 @@ class Handlers:
             desc = tool.get("description", "")
             if len(desc) > 100:
                 desc = desc[:100] + "..."
-            lines.append(f"• **{name}**: {desc}")
+            lines.append(f"• **{Handlers._escape_md(name)}**: {Handlers._escape_md(desc)}")
 
         msg = "\n".join(lines)
         for chunk in split_long_message(msg):
-            await update.message.reply_text(chunk, parse_mode="Markdown")
+            await Handlers._safe_markdown_reply(update, chunk)
 
     # ── Message Handlers ──────────────────────────────────────────────────
 

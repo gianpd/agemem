@@ -420,7 +420,10 @@ def resolve_tool_list(cfg: AgememYAMLConfig) -> list[dict]:
         from tools.browser_tools import tool_definitions as browser_tools
         result.extend(browser_tools)
 
-    if cfg.tools.email:
+    # Email tools: enabled via either tools.email flag (explicit override)
+    # or email.enabled section (the standard config.yaml path).
+    # Both default to False — email tools are opt-in.
+    if cfg.tools.email or cfg.email.enabled:
         from tools.email_tools import tool_definitions as email_tools
         result.extend(email_tools)
 

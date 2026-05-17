@@ -19,7 +19,7 @@ llm:
   base_url: "https://openrouter.ai/api"
   model: "qwen/qwen3.6-35b-a3b"  # "google/gemini-3.1-flash-lite-preview"  # "deepseek/deepseek-v4-flash"     # "google/gemini-3-flash-preview"
   max_tokens: 12324
-  temperature: 1
+  temperature: 0.6
   api_key: null          # → API_KEY / OPENAI_API_KEY env
   timeout: 300.0
 
@@ -36,6 +36,7 @@ tools:
   browser: false          # browser_click, browser_scroll, etc.
   corpus: true           # list_documents, search_metadata, etc.
   introspection: true    # LTM self-management tools
+  email: true
 
 memory:
   persist_dir: "agent_memory"
@@ -81,3 +82,12 @@ telegram:
   api_base: "http://localhost:8010/api/v1"  # AgeMem API server URL
   streaming_enabled: true      # use SSE streaming (recommended)
   allowed_user_ids: []         # empty = allow all; list of ints to restrict
+
+email:
+  enabled: true               # enable email tools (read_emails, send_email, reply_to_email)
+  address: null                # IONOS email address; also set IONOS_EMAIL env var
+  password: null               # IONOS email password; also set IONOS_PASSWORD env var
+  imap_host: "imap.ionos.com"
+  imap_port: 993
+  smtp_host: "smtp.ionos.com"
+  smtp_port: 587

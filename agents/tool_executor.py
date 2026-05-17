@@ -255,6 +255,40 @@ class ToolExecutor:
         except Exception as e:
             return f"[TOOL ERROR] browser_close failed: {e}"
 
+    # --- Email Tools ---
+
+    def _execute_read_emails(self, arguments: dict) -> str:
+        """Execute read_emails tool."""
+        try:
+            from tools.email_tools import fetch_emails
+            folder = arguments.get("folder", "INBOX")
+            limit = arguments.get("limit", 20)
+            return fetch_emails(folder=folder, limit=limit)
+        except Exception as e:
+            return f"[TOOL ERROR] read_emails failed: {e}"
+
+    def _execute_send_email(self, arguments: dict) -> str:
+        """Execute send_email tool."""
+        try:
+            from tools.email_tools import send_email
+            to = arguments.get("to", "")
+            subject = arguments.get("subject", "")
+            body = arguments.get("body", "")
+            return send_email(to=to, subject=subject, body=body)
+        except Exception as e:
+            return f"[TOOL ERROR] send_email failed: {e}"
+
+    def _execute_reply_to_email(self, arguments: dict) -> str:
+        """Execute reply_to_email tool."""
+        try:
+            from tools.email_tools import reply_to_email
+            folder = arguments.get("folder", "INBOX")
+            uid = arguments.get("uid", "")
+            body = arguments.get("body", "")
+            return reply_to_email(folder=folder, uid=uid, body=body)
+        except Exception as e:
+            return f"[TOOL ERROR] reply_to_email failed: {e}"
+
     # --- Corpus Tools ---
 
     def _execute_list_documents(self, arguments: dict) -> str:
@@ -751,6 +785,12 @@ class ToolExecutor:
                 output = self._execute_validate_memory_commit(arguments)
             elif name == "log_persistence_failure":
                 output = self._execute_log_persistence_failure(arguments)
+            elif name == "read_emails":
+                output = self._execute_read_emails(arguments)
+            elif name == "send_email":
+                output = self._execute_send_email(arguments)
+            elif name == "reply_to_email":
+                output = self._execute_reply_to_email(arguments)
             else:
                 output = f"[TOOL ERROR] Unknown tool: {name}"
 
