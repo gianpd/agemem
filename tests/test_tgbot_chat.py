@@ -1024,6 +1024,140 @@ class TestCommandOutput(unittest.IsolatedAsyncioTestCase):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# TESTS — NEW: SSE event processing (shared handler)
+# ──────────────────────────────────────────────────────────────────────────────
+
+
+class TestProcessSSEEvents(unittest.IsolatedAsyncioTestCase):
+    """T29–T31: Verify the shared SSE event processor and commit logic."""
+
+    async def test_T29_process_sse_done_without_tokens(self):
+        """T29: done event without prior tokens returns accumulated text."""
+        from tgbot.handlers import Handlers
+
+        handlers = Handlers(streaming_enabled=True)
+        handlers._typing = None
+        mock_status = AsyncMock()
+
+        # Build an SSE stream with only a done event (no tokens)
+        done_data = {"type": "done", "data": {"response": "Short reply", "turn": 1}}
+        stream_body = _sse_stream_text(done_data)
+
+        with patch("httpx.AsyncClient") as mock_client_cls:
+            mock_client = MagicMock()
+            mock_client.aclose = AsyncMock()
+            ctx = MagicMock()
+            resp = _fake_http_stream_response(200, [stream_body])
+            ctx.__aenter__ = AsyncMock(return_value=resp)
+            ctx.__aexit__ = AsyncMock(return_value=None)
+            mock_client.stream = MagicMock(return_value=ctx)
+            mock_client_cls.return_value = mock_client
+
+            from tgbot.streaming import SSEClient
+            async with SSEClient() as sse:
+                result = await handlers._process_sse_events(
+                    sse, mock_status, "Hi", "tg_test", "Thinking..."
+                )
+
+        # Should return the response even though no tokens were streamed
+        self.assertEqual(result, "Short reply")
+
+    async def test_T30_commit_response_short(self):
+        """T30: Short response (≤4090) is edited into the status message."""
+        from tgbot.handlers import Handlers
+
+        handlers = Handlers()
+        mock_status = AsyncMock()
+        mock_update = MagicMock()
+
+        short_text = "Hello world" * 10  # ~110 chars
+        await handlers._commit_response(mock_update, mock_status, short_text)
+
+        # Should have edited the status message, not sent new messages
+        mock_status.edit_text.assert_called_once()
+        self.assertIn(short_text, mock_status.edit_text.call_args[0][0])
+
+    async def test_T31_commit_response_long_splits(self):
+        """T31: Long response (>4090) is split with continuation hint."""
+        from tgbot.handlers import Handlers
+
+        handlers = Handlers()
+        mock_status = AsyncMock()
+        mock_msg = AsyncMock()
+        mock_update = MagicMock()
+        mock_update.message = mock_msg
+
+        # Build text that exceeds 4090 chars
+        long_text = ("This is a long paragraph. " * 180).strip()
+        self.assertGreater(len(long_text), 4090)
+
+        await handlers._commit_response(mock_update, mock_status, long_text)
+
+        # Status message should show first part + continuation hint
+        edit_call = mock_status.edit_text.call_args[0][0]
+        self.assertIn("continued below", edit_call)
+        self.assertLessEqual(len(edit_call), 4100)
+
+        # Additional messages should be sent for remaining parts
+        self.assertTrue(mock_msg.reply_text.called,
+                        f"Expected reply_text for remaining chunks")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# TESTS — NEW: Typing indicator timeout
+# ──────────────────────────────────────────────────────────────────────────────
+
+
+class TestTypingIndicatorTimeout(unittest.IsolatedAsyncioTestCase):
+    """T32: TypingIndicator respects MAX_DURATION timeout."""
+
+    async def test_T32_typing_indicator_stops_after_max_duration(self):
+        """T32: _keep_typing exits the loop after MAX_DURATION seconds."""
+        from tgbot.streaming import TypingIndicator
+
+        # Shorten MAX_DURATION for testing
+        TypingIndicator.MAX_DURATION = 0.1
+
+        mock_app = MagicMock()
+        mock_app.bot = AsyncMock()
+        mock_app.bot.send_chat_action = AsyncMock()
+
+        indicator = TypingIndicator(mock_app)
+        # Run the _keep_typing loop — it should exit after ~0.1s
+        await indicator._keep_typing(12345)
+
+        # Should have called send_chat_action at least once, at most a few times
+        self.assertGreaterEqual(mock_app.bot.send_chat_action.call_count, 1)
+        self.assertLess(mock_app.bot.send_chat_action.call_count, 5,
+                        f"Expected <5 calls, got {mock_app.bot.send_chat_action.call_count}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# TESTS — NEW: Access control middleware
+# ──────────────────────────────────────────────────────────────────────────────
+
+
+class TestAccessControl(unittest.IsolatedAsyncioTestCase):
+    """T33: Unauthorized users are blocked."""
+
+    async def test_T33_block_unauthorized_user(self):
+        """T33: _block_unauthorized_user sends access-denied message."""
+        from tgbot.bot import _block_unauthorized_user
+
+        mock_msg = AsyncMock()
+        mock_update = MagicMock()
+        mock_update.message = mock_msg
+        mock_user = MagicMock()
+        mock_user.id = 99999
+        mock_update.effective_user = mock_user
+
+        await _block_unauthorized_user(mock_update, None)
+
+        mock_msg.reply_text.assert_called_once()
+        self.assertIn("Access denied", mock_msg.reply_text.call_args[0][0])
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # RUNNER
 # ──────────────────────────────────────────────────────────────────────────────
 

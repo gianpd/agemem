@@ -47,9 +47,9 @@ SMTP_PORT = int(os.environ.get("IONOS_SMTP_PORT", "587"))
 
 READ_EMAILS_DEFAULT_LIMIT = 20
 READ_EMAILS_MAX_LIMIT = 50
-EMAIL_BODY_MAX_CHARS = 3000       # Truncate per-email body for context safety
+EMAIL_BODY_MAX_CHARS = 5000       # Truncate per-email body for context safety
 REPLY_BODY_MAX_CHARS = 5000       # Reasonable cap on generated reply
-RESULTS_TOTAL_MAX_CHARS = 6000    # Total result cap for the tool output
+RESULTS_TOTAL_MAX_CHARS = 12000   # Total result cap for the tool output
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -162,10 +162,10 @@ def fetch_emails(folder: str = "INBOX", limit: int = 20) -> str:
         return f"[EMAIL ERROR] {e}"
 
     if not emails:
-        return "[EMAIL] No emails found in inbox."
+        return f"[EMAIL] No emails found in '{folder}'."
 
     # Build result with cap
-    lines = [f"[EMAILS] {len(emails)} recent email(s):", "=" * 50]
+    lines = [f"[EMAILS] {len(emails)} recent email(s) in '{folder}':", "=" * 50]
     total_chars = len(lines[0]) + len(lines[1])
 
     for i, em in enumerate(emails, 1):
@@ -180,7 +180,11 @@ def fetch_emails(folder: str = "INBOX", limit: int = 20) -> str:
         block = header + body
         if total_chars + len(block) > RESULTS_TOTAL_MAX_CHARS:
             remaining = len(emails) - i + 1
-            lines.append(f"\n... [{remaining} more email(s) omitted. Use a smaller limit or reply to specific UIDs.]")
+            lines.append(
+                f"\n... [{remaining} more email(s) omitted. "
+                f"Use fetch_email_by_uid with the UID to view a specific email, "
+                f"or use a smaller limit to browse fewer emails in full.]"
+            )
             break
 
         lines.append(block)
@@ -190,7 +194,120 @@ def fetch_emails(folder: str = "INBOX", limit: int = 20) -> str:
     return "\n".join(lines)
 
 
-def send_email(to: str, subject: str, body: str, custom_sender: str = None) -> str:
+def fetch_email_by_uid(folder: str = "INBOX", uid: str = "") -> str:
+    """
+    Fetch a single email by its UID (obtained from fetch_emails output).
+
+    Unlike fetch_emails which returns batches, this targets exactly one
+    email using its IMAP UID. Useful when the batch listing truncates
+    some emails and you need to read a specific one.
+
+    Args:
+        folder: IMAP folder containing the email (default "INBOX")
+        uid: UID of the email to fetch (from fetch_emails output)
+
+    Returns:
+        Formatted string with the full email body (capped at per-email limit).
+    """
+    creds_error = _check_credentials()
+    if creds_error:
+        return f"[EMAIL ERROR] {creds_error}"
+
+    if not uid:
+        return "[EMAIL ERROR] 'uid' is required. Use fetch_emails to list emails and get their UIDs."
+
+    try:
+        with imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT) as imap:
+            imap.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
+            imap.select(folder)
+
+            status, data = imap.fetch(uid.encode(), "(RFC822)")
+            if status != "OK":
+                return (
+                    f"[EMAIL ERROR] Could not find email with UID '{uid}' "
+                    f"in folder '{folder}'. Use fetch_emails to list available UIDs."
+                )
+
+            raw_email = data[0][1]
+            msg = email.message_from_bytes(raw_email)
+
+            imap.logout()
+
+    except imaplib.IMAP4.error as e:
+        logger.error(f"IMAP error fetching UID {uid}: {e}")
+        return f"[EMAIL ERROR] IMAP fetch failed for UID '{uid}': {e}"
+    except Exception as e:
+        logger.error(f"Fetch UID error: {e}")
+        return f"[EMAIL ERROR] {e}"
+
+    header = (
+        f"[EMAIL] UID: {uid}\n"
+        f"From: {_decode_str(msg.get('From'))}\n"
+        f"Date: {msg.get('Date') or ''}\n"
+        f"Subject: {_decode_str(msg.get('Subject'))}\n"
+        f"Message-ID: {msg.get('Message-ID') or ''}\n"
+        + "=" * 50 + "\n"
+    )
+    body = _truncate(_get_body(msg), EMAIL_BODY_MAX_CHARS)
+    return header + body
+
+
+def list_folders() -> str:
+    """
+    List all available IMAP folders (mailboxes) on the server.
+
+    Returns a list of folder names like INBOX, Sent, Drafts, Archive, etc.
+    Use this to discover which folders are available before reading emails.
+
+    Returns:
+        Formatted string listing available folders.
+    """
+    creds_error = _check_credentials()
+    if creds_error:
+        return f"[EMAIL ERROR] {creds_error}"
+
+    try:
+        with imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT) as imap:
+            imap.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
+            status, folder_data = imap.list()
+
+            if status != "OK":
+                return "[EMAIL ERROR] Could not list folders."
+
+            imap.logout()
+
+    except Exception as e:
+        logger.error(f"List folders error: {e}")
+        return f"[EMAIL ERROR] {e}"
+
+    folders = []
+    for line in folder_data:
+        decoded = line.decode("utf-8", errors="replace")
+        # IMAP LIST response: * LIST (flags) "/" folder_name
+        # Folder name is the last quoted or space-separated token
+        parts = decoded.split('"')
+        if len(parts) >= 2:
+            name = parts[-1].strip()
+            if name:
+                folders.append(name)
+
+    if not folders:
+        return "[EMAIL] No folders found."
+
+    lines = [f"[EMAIL FOLDERS] {len(folders)} folder(s) available:"]
+    for f in sorted(folders):
+        lines.append(f"  - {f}")
+    return "\n".join(lines)
+
+
+def send_email(
+    to: str,
+    subject: str,
+    body: str,
+    custom_sender: str = None,
+    from_name: str = None,
+    from_email: str = None,
+) -> str:
     """
     Send a new plain-text email via IONOS SMTP.
 
@@ -198,6 +315,9 @@ def send_email(to: str, subject: str, body: str, custom_sender: str = None) -> s
         to: Recipient email address
         subject: Email subject line
         body: Plain-text email body
+        custom_sender: Raw From header value (backward-compatible, e.g. '"Name" <email>')
+        from_name: Display name for the sender (used with from_email)
+        from_email: Email address for the sender (used with from_name)
 
     Returns:
         Success or error message.
@@ -211,10 +331,22 @@ def send_email(to: str, subject: str, body: str, custom_sender: str = None) -> s
 
     body = _truncate(body, REPLY_BODY_MAX_CHARS)
 
+    # Build From header: custom_sender > from_name+from_email > default
+    if custom_sender:
+        from_header = custom_sender
+    elif from_name and from_email:
+        from_header = f'"{from_name}" <{from_email}>'
+    elif from_email:
+        from_header = from_email
+    else:
+        from_header = EMAIL_ADDRESS
+
     msg = MIMEMultipart()
-    msg["From"] = custom_sender if custom_sender else EMAIL_ADDRESS
+    msg["From"] = from_header
     msg["To"] = to
     msg["Subject"] = subject
+    if from_email:
+        msg["Reply-To"] = from_email
     msg.attach(MIMEText(body, "plain"))
 
     try:
@@ -235,7 +367,13 @@ def send_email(to: str, subject: str, body: str, custom_sender: str = None) -> s
         return f"[EMAIL ERROR] Failed to send: {e}"
 
 
-def reply_to_email(folder: str, uid: str, body: str) -> str:
+def reply_to_email(
+    folder: str,
+    uid: str,
+    body: str,
+    from_name: str = None,
+    from_email: str = None,
+) -> str:
     """
     Reply to a specific email by its UID.
 
@@ -246,6 +384,8 @@ def reply_to_email(folder: str, uid: str, body: str) -> str:
         folder: IMAP folder containing the email (default "INBOX")
         uid: UID of the email to reply to (from fetch_emails output)
         body: Reply body text
+        from_name: Display name for the sender (used with from_email)
+        from_email: Email address for the sender (used with from_name)
 
     Returns:
         Success or error message.
@@ -296,11 +436,21 @@ def reply_to_email(folder: str, uid: str, body: str) -> str:
     quoted = "\n".join(f"> {line}" for line in original_body.splitlines())
     full_body = f"{body}\n\n--- Original Message ---\n{quoted}"
 
+    # Build From header: from_name+from_email > default
+    if from_name and from_email:
+        from_header = f'"{from_name}" <{from_email}>'
+    elif from_email:
+        from_header = from_email
+    else:
+        from_header = EMAIL_ADDRESS
+
     # Build MIME message
     msg = MIMEMultipart()
-    msg["From"] = EMAIL_ADDRESS
+    msg["From"] = from_header
     msg["To"] = original_from
     msg["Subject"] = subject
+    if from_email:
+        msg["Reply-To"] = from_email
 
     if original_message_id:
         msg["In-Reply-To"] = original_message_id
@@ -333,24 +483,91 @@ tool_definitions = [
         "function": {
             "name": "read_emails",
             "description": (
-                "Read recent emails from the IONOS inbox via IMAP. "
+                "Read recent emails from an IMAP folder. "
                 "Returns a list of emails with their UID, sender, subject, date, and body. "
                 "Use this when the user asks to check or read their email. "
-                "Results are capped to prevent context overflow. "
-                "Each email's UID can be used to reply via the reply_email tool."
+                "Set folder='INBOX' for received mail, folder='Sent' for sent mail. "
+                "Results are capped to prevent context overflow — if some emails are truncated, "
+                "use fetch_email_by_uid to view a specific email in full. "
+                "Each email's UID can be used to reply via reply_to_email."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "folder": {
                         "type": "string",
-                        "description": "IMAP folder to read from (default 'INBOX')."
+                        "description": "IMAP folder to read from (default 'INBOX'). Use 'Sent' for sent emails, or try list_email_folders to discover all available folders."
                     },
                     "limit": {
                         "type": "integer",
-                        "description": "Maximum number of recent emails to return (default 20, max 50)."
+                        "description": "Maximum number of recent emails to return (default 20, max 50). Use a smaller limit (e.g. 5) to avoid truncation and see more body text."
                     },
                 },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_email_by_uid",
+            "description": (
+                "Fetch a single email by its IMAP UID. "
+                "Use this when read_emails truncated some emails and the user wants to see "
+                "a specific one in full, or when they ask to 'fetch the Nth email' from a previous listing. "
+                "The UID comes from read_emails output (e.g. 'UID: 1011'). "
+                "This fetches exactly one email with its full body (up to the per-email body cap)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "folder": {
+                        "type": "string",
+                        "description": "IMAP folder containing the email (default 'INBOX')."
+                    },
+                    "uid": {
+                        "type": "string",
+                        "description": "UID of the email to fetch, from read_emails output."
+                    },
+                },
+                "required": ["uid"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_sent_emails",
+            "description": (
+                "Read recent emails from the Sent folder. "
+                "Convenience wrapper — identical to read_emails(folder='Sent'). "
+                "Use this when the user asks to see emails they sent."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number of recent sent emails to return (default 20, max 50)."
+                    },
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_email_folders",
+            "description": (
+                "List all available IMAP folders (mailboxes) on the server. "
+                "Returns folder names like INBOX, Sent, Drafts, Archive, etc. "
+                "Use this when the user asks what folders are available, "
+                "or before reading from a folder other than INBOX."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
                 "required": []
             }
         }
@@ -362,7 +579,8 @@ tool_definitions = [
             "description": (
                 "Send a new plain-text email via IONOS SMTP. "
                 "Use this when the user asks you to compose and send an email on their behalf. "
-                "All three parameters are required."
+                "All three parameters (to, subject, body) are required. "
+                "To customize the sender, provide from_name and from_email (e.g. from_name='John Doe', from_email='john@example.com')."
             ),
             "parameters": {
                 "type": "object",
@@ -381,7 +599,15 @@ tool_definitions = [
                     },
                     "custom_sender": {
                         "type": "string",
-                        "description": "A possible custom sender email address."
+                        "description": "A raw From header value for backward compatibility (e.g. '\"Name\" <email>')."
+                    },
+                    "from_name": {
+                        "type": "string",
+                        "description": "Display name for the sender (used together with from_email to build '\"Name\" <email>')."
+                    },
+                    "from_email": {
+                        "type": "string",
+                        "description": "Email address for the sender (used together with from_name to build '\"Name\" <email>')."
                     },
                 },
                 "required": ["to", "subject", "body"]
@@ -395,7 +621,8 @@ tool_definitions = [
             "description": (
                 "Reply to a specific email by its UID (obtained from read_emails). "
                 "Fetches the original email, sets proper threading headers (In-Reply-To, References), "
-                "and quotes the original message. Use this when the user wants to respond to a specific email."
+                "and quotes the original message. Use this when the user wants to respond to a specific email. "
+                "To customize the sender, provide from_name and from_email (e.g. from_name='John Doe', from_email='john@example.com')."
             ),
             "parameters": {
                 "type": "object",
@@ -411,6 +638,14 @@ tool_definitions = [
                     "body": {
                         "type": "string",
                         "description": "Reply body text."
+                    },
+                    "from_name": {
+                        "type": "string",
+                        "description": "Display name for the sender (used together with from_email to build '\"Name\" <email>')."
+                    },
+                    "from_email": {
+                        "type": "string",
+                        "description": "Email address for the sender (used together with from_name to build '\"Name\" <email>')."
                     },
                 },
                 "required": ["uid", "body"]

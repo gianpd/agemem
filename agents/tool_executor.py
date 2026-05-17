@@ -257,6 +257,33 @@ class ToolExecutor:
 
     # --- Email Tools ---
 
+    def _execute_fetch_email_by_uid(self, arguments: dict) -> str:
+        """Execute fetch_email_by_uid tool."""
+        try:
+            from tools.email_tools import fetch_email_by_uid
+            folder = arguments.get("folder", "INBOX")
+            uid = arguments.get("uid", "")
+            return fetch_email_by_uid(folder=folder, uid=uid)
+        except Exception as e:
+            return f"[TOOL ERROR] fetch_email_by_uid failed: {e}"
+
+    def _execute_read_sent_emails(self, arguments: dict) -> str:
+        """Execute read_sent_emails tool."""
+        try:
+            from tools.email_tools import fetch_emails
+            limit = arguments.get("limit", 20)
+            return fetch_emails(folder="Sent", limit=limit)
+        except Exception as e:
+            return f"[TOOL ERROR] read_sent_emails failed: {e}"
+
+    def _execute_list_email_folders(self, arguments: dict) -> str:
+        """Execute list_email_folders tool."""
+        try:
+            from tools.email_tools import list_folders
+            return list_folders()
+        except Exception as e:
+            return f"[TOOL ERROR] list_email_folders failed: {e}"
+
     def _execute_read_emails(self, arguments: dict) -> str:
         """Execute read_emails tool."""
         try:
@@ -274,7 +301,17 @@ class ToolExecutor:
             to = arguments.get("to", "")
             subject = arguments.get("subject", "")
             body = arguments.get("body", "")
-            return send_email(to=to, subject=subject, body=body)
+            custom_sender = arguments.get("custom_sender")
+            from_name = arguments.get("from_name")
+            from_email = arguments.get("from_email")
+            return send_email(
+                to=to,
+                subject=subject,
+                body=body,
+                custom_sender=custom_sender,
+                from_name=from_name,
+                from_email=from_email,
+            )
         except Exception as e:
             return f"[TOOL ERROR] send_email failed: {e}"
 
@@ -285,7 +322,15 @@ class ToolExecutor:
             folder = arguments.get("folder", "INBOX")
             uid = arguments.get("uid", "")
             body = arguments.get("body", "")
-            return reply_to_email(folder=folder, uid=uid, body=body)
+            from_name = arguments.get("from_name")
+            from_email = arguments.get("from_email")
+            return reply_to_email(
+                folder=folder,
+                uid=uid,
+                body=body,
+                from_name=from_name,
+                from_email=from_email,
+            )
         except Exception as e:
             return f"[TOOL ERROR] reply_to_email failed: {e}"
 
@@ -787,6 +832,12 @@ class ToolExecutor:
                 output = self._execute_log_persistence_failure(arguments)
             elif name == "read_emails":
                 output = self._execute_read_emails(arguments)
+            elif name == "fetch_email_by_uid":
+                output = self._execute_fetch_email_by_uid(arguments)
+            elif name == "read_sent_emails":
+                output = self._execute_read_sent_emails(arguments)
+            elif name == "list_email_folders":
+                output = self._execute_list_email_folders(arguments)
             elif name == "send_email":
                 output = self._execute_send_email(arguments)
             elif name == "reply_to_email":

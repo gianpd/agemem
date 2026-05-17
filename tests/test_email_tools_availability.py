@@ -8,7 +8,7 @@ Verify email tool availability across all three entry points:
 
 Coverage
 ────────
-  T01  REPL path includes email tools when IONOS_EMAIL + IONOS_PASSWORD env vars set
+  T01  REPL path includes 6 email tools when IONOS_EMAIL + IONOS_PASSWORD env vars set
   T02  REPL path excludes email tools when env vars are not set
   T03  YAML/API path includes email tools when email.enabled is true
   T04  YAML/API path excludes email tools when email.enabled is false
@@ -65,7 +65,8 @@ def _make_config_yaml(email_enabled: bool, tools_email: bool | None = None) -> P
 def _has_email_tools(tools: list[dict]) -> bool:
     """Check if email tools are present in a tool definition list."""
     names = {t["function"]["name"] for t in tools}
-    return {"read_emails", "send_email", "reply_to_email"}.issubset(names)
+    return {"read_emails", "fetch_email_by_uid", "read_sent_emails",
+            "list_email_folders", "send_email", "reply_to_email"}.issubset(names)
 
 
 # ── Tests ─────────────────────────────────────────────────────────────────────

@@ -48,6 +48,26 @@ class Handlers:
         self._api_base = api_base.rstrip("/")
         self._streaming_enabled = streaming_enabled
         self._typing: Optional[TypingIndicator] = None
+        self._client: Optional[httpx.AsyncClient] = None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Get or create a shared httpx client with connection pooling."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                timeout=httpx.Timeout(10.0),
+                limits=httpx.Limits(
+                    max_keepalive_connections=10,
+                    max_connections=20,
+                    keepalive_expiry=30.0,
+                ),
+            )
+        return self._client
+
+    async def close(self):
+        """Close the shared httpx client."""
+        if self._client:
+            await self._client.aclose()
+            self._client = None
 
     def set_typing_indicator(self, typing: TypingIndicator):
         """Wire the typing indicator (set during bot setup)."""
@@ -65,6 +85,17 @@ class Handlers:
                 await status_msg.edit_text(text[:4090])
             except Exception:
                 pass  # ignore if edit also fails (e.g. message deleted)
+
+    @staticmethod
+    def _safe_get(data, key: str, default=None):
+        """Safely extract a value from event data.
+
+        Handles the case where data is not a dict (e.g., raw string from
+        failed JSON parse), avoiding AttributeError from .get() calls.
+        """
+        if isinstance(data, dict):
+            return data.get(key, default)
+        return default
 
     @staticmethod
     def _escape_md(text: str) -> str:
@@ -125,11 +156,11 @@ class Handlers:
         """Handle /clear — reset STM."""
         uid = tg_user_id(update.effective_chat.id)
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                resp = await client.post(
-                    f"{self._api_base}/chat/clear",
-                    headers={"X-Agemem-User-ID": uid},
-                )
+            client = await self._get_client()
+            resp = await client.post(
+                f"{self._api_base}/chat/clear",
+                headers={"X-Agemem-User-ID": uid},
+            )
             await update.message.reply_text(
                 "🧹 Short-term memory cleared.\nI still remember our past conversations (LTM retained)."
             )
@@ -140,11 +171,11 @@ class Handlers:
         """Handle /forget — wipe LTM."""
         uid = tg_user_id(update.effective_chat.id)
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                resp = await client.post(
-                    f"{self._api_base}/chat/forget",
-                    headers={"X-Agemem-User-ID": uid},
-                )
+            client = await self._get_client()
+            resp = await client.post(
+                f"{self._api_base}/chat/forget",
+                headers={"X-Agemem-User-ID": uid},
+            )
             await update.message.reply_text(
                 "🗑️ All memories erased. Starting fresh."
             )
@@ -155,12 +186,12 @@ class Handlers:
         """Handle /memory — list LTM entries."""
         uid = tg_user_id(update.effective_chat.id)
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                resp = await client.get(
-                    f"{self._api_base}/chat/memory",
-                    headers={"X-Agemem-User-ID": uid},
-                )
-                data = resp.json()
+            client = await self._get_client()
+            resp = await client.get(
+                f"{self._api_base}/chat/memory",
+                headers={"X-Agemem-User-ID": uid},
+            )
+            data = resp.json()
         except Exception:
             await update.message.reply_text("⚠️ Could not reach AgeMem server.")
             return
@@ -192,12 +223,12 @@ class Handlers:
         """Handle /stats — show STM stats."""
         uid = tg_user_id(update.effective_chat.id)
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                resp = await client.get(
-                    f"{self._api_base}/chat/stats",
-                    headers={"X-Agemem-User-ID": uid},
-                )
-                data = resp.json()
+            client = await self._get_client()
+            resp = await client.get(
+                f"{self._api_base}/chat/stats",
+                headers={"X-Agemem-User-ID": uid},
+            )
+            data = resp.json()
         except Exception:
             await update.message.reply_text("⚠️ Could not reach AgeMem server.")
             return
@@ -218,12 +249,12 @@ class Handlers:
         """Handle /tools — list available tools."""
         uid = tg_user_id(update.effective_chat.id)
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                resp = await client.get(
-                    f"{self._api_base}/chat/tools",
-                    headers={"X-Agemem-User-ID": uid},
-                )
-                data = resp.json()
+            client = await self._get_client()
+            resp = await client.get(
+                f"{self._api_base}/chat/tools",
+                headers={"X-Agemem-User-ID": uid},
+            )
+            data = resp.json()
         except Exception:
             await update.message.reply_text("⚠️ Could not reach AgeMem server.")
             return
@@ -297,90 +328,32 @@ class Handlers:
 
         try:
             if self._streaming_enabled:
-                # Build temp message for the live stream
                 status_msg = await update.message.reply_text("🖼️ Processing image...")
                 last_status_text = "🖼️ Processing image..."
+                final_response = None  # None = error already shown
 
-                async with SSEClient(self._api_base) as sse:
-                    accumulated = ""
-                    tool_running = False
-                    last_edit = time.monotonic()
-                    response_text = ""
-                    diag = None
+                try:
+                    async with SSEClient(self._api_base) as sse:
+                        final_response = await self._process_sse_events(
+                            sse, status_msg, caption, uid, last_status_text,
+                            images=[img_b64]
+                        )
+                except Exception:
+                    logger.exception("_process_sse_events crashed in photo handler")
+                    await self._safe_markdown_edit(
+                        status_msg, "⚠️ An internal error occurred. Please try again."
+                    )
+                    return
 
-                    async for event in sse.stream(caption, uid, images=[img_b64]):
-                        etype = event.get("type", "")
-                        edata = event.get("data")
-
-                        if etype == "token":
-                            if edata is not None:
-                                accumulated += str(edata)
-                            now = time.monotonic()
-                            if now - last_edit >= 0.5 or len(accumulated) >= 300:
-                                try:
-                                    if len(accumulated) > 3800:
-                                        display = accumulated[:3800] + "..."
-                                    else:
-                                        display = accumulated
-                                    if last_status_text != display:
-                                        await status_msg.edit_text(display)
-                                        last_status_text = display
-                                    last_edit = now
-                                except Exception:
-                                    pass
-
-                        elif etype == "tool_start":
-                            tool_running = True
-                            tool_name = edata.get("name", "tool") if edata else "tool"
-                            new_text = f"🔧 Running {tool_name}..."
-                            try:
-                                if last_status_text != new_text:
-                                    await status_msg.edit_text(new_text)
-                                    last_status_text = new_text
-                            except Exception:
-                                pass
-
-                        elif etype == "tool_result":
-                            tool_name = edata.get("name", "tool") if edata else "tool"
-                            tool_success = edata.get("success", True) if edata else True
-                            icon = "✅" if tool_success else "❌"
-                            new_text = f"{icon} {tool_name} completed.\n\n{accumulated[:3800]}"
-                            try:
-                                if last_status_text != new_text:
-                                    await status_msg.edit_text(new_text)
-                                    last_status_text = new_text
-                            except Exception:
-                                pass
-                            tool_running = False
-
-                        elif etype == "done":
-                            response_text = edata.get("response", accumulated) if edata else accumulated
-                            diag = edata
-                            if not response_text and accumulated:
-                                response_text = accumulated
-
-                        elif etype == "error":
-                            error_msg = edata.get("message", "Unknown error") if edata else "Unknown error"
-                            new_text = f"⚠️ {error_msg}"
-                            try:
-                                if last_status_text != new_text:
-                                    await status_msg.edit_text(new_text)
-                            except Exception:
-                                pass
-                            return
-
-                    # Finalize
-                    final_response = response_text or accumulated
-                    if final_response:
-                        try:
-                            await self._safe_markdown_edit(status_msg, final_response)
-                        except Exception:
-                            parts = split_long_message(final_response)
-                            await status_msg.delete()
-                            for part in parts:
-                                await self._safe_markdown_reply(update, part)
-                    else:
-                        await status_msg.edit_text("I couldn't generate a response. Could you rephrase?")
+                if final_response is None:
+                    # Error was already shown; don't overwrite
+                    return
+                if final_response:
+                    await self._commit_response(update, status_msg, final_response)
+                else:
+                    await self._safe_markdown_edit(
+                        status_msg, "I couldn't generate a response. Could you rephrase?"
+                    )
             else:
                 await self._handle_photo_sync(update, chat_id, uid, caption, img_b64)
         finally:
@@ -396,14 +369,62 @@ class Handlers:
         # Send initial placeholder
         status_msg = await update.message.reply_text("💭 Thinking...")
         last_status_text = "💭 Thinking..."
+        final_response = None  # None = error already shown; str = response text
 
-        async with SSEClient(self._api_base) as sse:
-            accumulated = ""
-            last_edit = time.monotonic()
-            response_text = ""
-            diag = None
+        try:
+            async with SSEClient(self._api_base) as sse:
+                final_response = await self._process_sse_events(
+                    sse, status_msg, text, uid, last_status_text
+                )
+        except Exception:
+            logger.exception("_process_sse_events crashed")
+            # Show a user-friendly error via the status message
+            await self._safe_markdown_edit(
+                status_msg, "⚠️ An internal error occurred. Please try again."
+            )
+            return
 
-            async for event in sse.stream(text, uid):
+        # Finalize: commit the response
+        if final_response is None:
+            # Error was already shown by _process_sse_events
+            return
+        if final_response:
+            await self._commit_response(update, status_msg, final_response)
+        else:
+            # Empty response from orchestrator (not an error)
+            await self._safe_markdown_edit(
+                status_msg, "I couldn't generate a response. Could you rephrase?"
+            )
+
+    # ── SSE event processor (shared by text and photo handlers) ───────────
+
+    async def _process_sse_events(
+        self,
+        sse: "SSEClient",
+        status_msg,
+        message: str,
+        uid: str,
+        last_status_text: str,
+        images: Optional[list[str]] = None,
+    ) -> str | None:
+        """
+        Consume SSE events from the orchestrator, updating the status message.
+
+        Returns:
+            str  — final response text (may be empty if orchestrator produced none)
+            None — an error was encountered and already displayed to the user
+        """
+        accumulated = ""
+        last_edit = time.monotonic()
+        # Throttle edits: min 600ms between edits to avoid rate limits
+        MIN_EDIT_INTERVAL = 0.6
+        # Only edit when at least this many new chars accumulated (reduces edits)
+        MIN_CHAR_DELTA = 150
+        last_edited_accumulated_len = 0
+        response_text = ""
+
+        async for event in sse.stream(message, uid, images=images):
+            try:
                 etype = event.get("type", "")
                 edata = event.get("data")
 
@@ -411,17 +432,18 @@ class Handlers:
                     if last_status_text != "💭 Thinking...":
                         await status_msg.edit_text("💭 Thinking...")
                         last_status_text = "💭 Thinking..."
+                        last_edited_accumulated_len = 0
 
                 elif etype == "tool_start":
-                    tool_name = edata.get("name", "tool") if edata else "tool"
+                    tool_name = self._safe_get(edata, "name", "tool")
                     new_text = f"🔧 Running {tool_name}..."
                     if last_status_text != new_text:
                         await status_msg.edit_text(new_text)
                         last_status_text = new_text
 
                 elif etype == "tool_result":
-                    tool_name = edata.get("name", "tool") if edata else "tool"
-                    tool_success = edata.get("success", True) if edata else True
+                    tool_name = self._safe_get(edata, "name", "tool")
+                    tool_success = self._safe_get(edata, "success", True)
                     icon = "✅" if tool_success else "❌"
                     new_text = f"{icon} {tool_name} completed.\n\n{accumulated[:3800]}"
                     if last_status_text != new_text:
@@ -432,71 +454,93 @@ class Handlers:
                     if edata is not None:
                         accumulated += str(edata)
                     now = time.monotonic()
-                    # Edit message every 500ms or every 300 chars of accumulation
-                    if now - last_edit >= 0.5 or len(accumulated) >= 300:
+                    char_delta = len(accumulated) - last_edited_accumulated_len
+                    # Edit only if enough time passed AND enough new chars
+                    if (now - last_edit >= MIN_EDIT_INTERVAL
+                            and char_delta >= MIN_CHAR_DELTA):
                         try:
-                            display = accumulated[:3800]
-                            if len(accumulated) > 3800:
-                                display += "..."
+                            # Truncate for display but show progress indicator
+                            if len(accumulated) <= 3800:
+                                display = accumulated
+                            else:
+                                display = accumulated[:3800] + "…"
                             if last_status_text != display:
                                 await status_msg.edit_text(display)
                                 last_status_text = display
+                                last_edited_accumulated_len = len(accumulated)
                             last_edit = now
                         except Exception:
                             pass
 
                 elif etype == "done":
-                    response_text = edata.get("response", accumulated) if edata else accumulated
-                    diag = edata
-                    # Fall back to accumulated text if response is empty
+                    response_text = (
+                        self._safe_get(edata, "response", accumulated)
+                        if edata is not None and isinstance(edata, dict)
+                        else (accumulated if edata is None else accumulated)
+                    )
                     if not response_text and accumulated:
                         response_text = accumulated
 
                 elif etype == "error":
-                    error_msg = edata.get("message", "Unknown error") if edata else "Unknown error"
-                    new_text = f"⚠️ {error_msg}"
-                    if last_status_text != new_text:
-                        await status_msg.edit_text(new_text)
-                        last_status_text = new_text
-                    return
+                    error_msg = self._safe_get(edata, "message", "Unknown error")
+                    await self._safe_markdown_edit(status_msg, f"⚠️ {error_msg}")
+                    return None
 
-            # Finalize: update the message to the full response
-            final_response = response_text or accumulated
-            if final_response:
-                try:
-                    # Try to show the full response with Markdown in the status message
-                    # display = final_response[:4090]
-                    if last_status_text != display:
-                        await self._safe_markdown_edit(status_msg, final_response)
-                        last_status_text = display
-                except Exception:
-                    # Message too long even after truncation - split
-                    parts = split_long_message(final_response)
-                    await status_msg.delete()
-                    for part in parts:
-                        await self._safe_markdown_reply(update, part)
-            else:
-                await status_msg.edit_text(
-                    "I couldn't generate a response. Could you rephrase?"
-                )
+            except Exception:
+                logger.exception("Failed to process SSE event: %s", event.get("type"))
+                # Continue processing other events; don't crash the whole stream
+
+        return response_text or accumulated
+
+    async def _commit_response(
+        self, update: Update, status_msg, final_response: str
+    ):
+        """
+        Commit the final response to Telegram.
+
+        Strategy:
+        - If response fits in one message (≤4096): edit the streaming status msg
+        - If response is longer: pre-split and send as multi-part with pagination
+          indicators. This avoids the jarring UX of deleting the streaming bubble.
+        """
+        if len(final_response) <= 4090:
+            # Fits in one message — edit the status bubble in place
+            await self._safe_markdown_edit(status_msg, final_response)
+        else:
+            # Response exceeds Telegram limit — use split + send approach
+            # First, try to show the first chunk in the status bubble so the
+            # streaming UX isn't completely lost, then send the rest as replies
+            parts = split_long_message(final_response)
+            # Edit status msg to show first part + continuation hint
+            first_part = parts[0]
+            if len(first_part) > 4000:
+                first_part = first_part[:4000] + "…"
+            await self._safe_markdown_edit(
+                status_msg, first_part + "\n\n_⏬ (continued below)_"
+            )
+            # Send remaining parts as new messages
+            for part in parts[1:]:
+                await self._safe_markdown_reply(update, part)
 
     async def _handle_synchronous(
         self, update: Update, chat_id: int, text: str, uid: str
     ):
         """Fallback: use the synchronous /chat endpoint."""
         try:
-            async with httpx.AsyncClient(timeout=120) as client:
-                resp = await client.post(
-                    f"{self._api_base}/chat",
-                    json={"message": text},
-                    headers={"X-Agemem-User-ID": uid},
+            client = await self._get_client()
+            # Use a longer timeout for the sync chat endpoint
+            resp = await client.post(
+                f"{self._api_base}/chat",
+                json={"message": text},
+                headers={"X-Agemem-User-ID": uid},
+                timeout=120.0,
+            )
+            if resp.status_code != 200:
+                await update.message.reply_text(
+                    f"⚠️ AgeMem server returned {resp.status_code}."
                 )
-                if resp.status_code != 200:
-                    await update.message.reply_text(
-                        f"⚠️ AgeMem server returned {resp.status_code}."
-                    )
-                    return
-                data = resp.json()
+                return
+            data = resp.json()
         except httpx.ConnectError:
             await update.message.reply_text(
                 "⚠️ The AgeMem server is not available right now. Please try again in a moment."
@@ -520,18 +564,19 @@ class Handlers:
     ):
         """Fallback: handle photo through the synchronous /chat endpoint."""
         try:
-            async with httpx.AsyncClient(timeout=120) as client:
-                resp = await client.post(
-                    f"{self._api_base}/chat",
-                    json={"message": caption, "images": [img_b64]},
-                    headers={"X-Agemem-User-ID": uid},
+            client = await self._get_client()
+            resp = await client.post(
+                f"{self._api_base}/chat",
+                json={"message": caption, "images": [img_b64]},
+                headers={"X-Agemem-User-ID": uid},
+                timeout=120.0,
+            )
+            if resp.status_code != 200:
+                await update.message.reply_text(
+                    f"⚠️ AgeMem server returned {resp.status_code}."
                 )
-                if resp.status_code != 200:
-                    await update.message.reply_text(
-                        f"⚠️ AgeMem server returned {resp.status_code}."
-                    )
-                    return
-                data = resp.json()
+                return
+            data = resp.json()
         except httpx.ConnectError:
             await update.message.reply_text(
                 "⚠️ The AgeMem server is not available right now. Please try again in a moment."

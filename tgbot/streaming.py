@@ -28,7 +28,14 @@ class TypingIndicator:
     Telegram's typing indicator expires after ~5 seconds. This class runs a
     background asyncio task that sends ``sendChatAction`` every 4.5 seconds
     to keep the indicator alive during long orchestration calls.
+
+    The indicator auto-stops after ``max_duration`` seconds to avoid
+    unnecessary API calls during very long tool executions.
     """
+
+    # Max duration to keep the typing indicator alive (90s).
+    # After this, we assume the bot is stuck in a long tool and stop.
+    MAX_DURATION = 90.0
 
     def __init__(self, application: "telegram.ext.Application"):  # noqa: F821
         self._app = application
@@ -36,7 +43,8 @@ class TypingIndicator:
 
     async def _keep_typing(self, chat_id: int):
         """Renew typing indicator every 4.5 seconds (< Telegram 5s expiry)."""
-        while True:
+        elapsed = 0.0
+        while elapsed < self.MAX_DURATION:
             try:
                 await self._app.bot.send_chat_action(
                     chat_id=chat_id, action="typing"
@@ -44,6 +52,7 @@ class TypingIndicator:
             except Exception:
                 logger.debug("Failed to send typing indicator", exc_info=True)
             await asyncio.sleep(4.5)
+            elapsed += 4.5
 
     def start(self, chat_id: int):
         """Start the typing indicator loop for a chat."""
@@ -64,6 +73,9 @@ class TypingIndicator:
 class SSEClient:
     """Consumes an AgeMem SSE stream endpoint using httpx.
 
+    Uses a shared connection pool for efficiency across multiple requests.
+    The pool is created lazily on first use and reused.
+
     Usage::
 
         async with SSEClient(api_base="http://localhost:8010/api/v1") as client:
@@ -74,6 +86,11 @@ class SSEClient:
                     print(f"\\n[Turn {event['data']['turn']}]")
     """
 
+    # Shared connection pool for efficiency
+    _shared_client: Optional[httpx.AsyncClient] = None
+    _shared_client_refcount: int = 0
+    _shared_client_lock = asyncio.Lock()
+
     def __init__(
         self,
         api_base: str = "http://localhost:8010/api/v1",
@@ -82,14 +99,33 @@ class SSEClient:
         self._api_base = api_base.rstrip("/")
         self._timeout = timeout
         self._client: Optional[httpx.AsyncClient] = None
+        self._owns_client = False
 
     async def __aenter__(self):
-        self._client = httpx.AsyncClient(timeout=self._timeout)
+        async with SSEClient._shared_client_lock:
+            if SSEClient._shared_client is None:
+                SSEClient._shared_client = httpx.AsyncClient(
+                    timeout=self._timeout,
+                    limits=httpx.Limits(
+                        max_keepalive_connections=10,
+                        max_connections=20,
+                        keepalive_expiry=30.0,
+                    ),
+                )
+            SSEClient._shared_client_refcount += 1
+        self._client = SSEClient._shared_client
+        self._owns_client = False
         return self
 
     async def __aexit__(self, *args):
-        if self._client:
-            await self._client.aclose()
+        async with SSEClient._shared_client_lock:
+            SSEClient._shared_client_refcount -= 1
+            if SSEClient._shared_client_refcount <= 0:
+                if SSEClient._shared_client:
+                    await SSEClient._shared_client.aclose()
+                    SSEClient._shared_client = None
+                    SSEClient._shared_client_refcount = 0
+        self._client = None
 
     async def stream(
         self, message: str, user_id: str, images: Optional[list[str]] = None

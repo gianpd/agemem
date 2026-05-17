@@ -31,12 +31,14 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
+from telegram import Update
 from telegram.ext import (
     Application,
     ApplicationBuilder,
     CommandHandler,
     MessageHandler,
     filters,
+    ContextTypes,
 )
 
 from tgbot.handlers import Handlers
@@ -106,6 +108,19 @@ def _get_config():
     }
 
 
+# ── Access control ────────────────────────────────────────────────────────────
+
+async def _block_unauthorized_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Block messages from users not in the allowed_users list."""
+    if update.effective_user:
+        user_id = update.effective_user.id
+        logger.warning(f"Blocked unauthorized user {user_id}")
+    if update.message:
+        await update.message.reply_text(
+            "⛔ Access denied. You are not authorized to use this bot."
+        )
+
+
 # ── Bot builder ───────────────────────────────────────────────────────────────
 
 
@@ -129,6 +144,14 @@ def build_application():
 
     # ── User filtering middleware (if allowed_users configured) ───────────
     allowed_users = config["allowed_users"]
+    if allowed_users:
+        app.add_handler(
+            MessageHandler(
+                filters.ALL & ~filters.User(user_id=allowed_users),
+                _block_unauthorized_user,
+            ),
+            group=-1,  # Highest priority — runs before all other handlers
+        )
 
     # ── Register commands ────────────────────────────────────────────────
     app.add_handler(CommandHandler("start", handlers.start))
