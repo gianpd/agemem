@@ -99,6 +99,16 @@ CORPUS_READ_FAST_PATH_THRESHOLD = int(os.getenv("CORPUS_READ_FAST_PATH_THRESHOLD
 """Files larger than this use streaming path to avoid memory issues."""
 
 # ─────────────────────────────────────────────────────────────
+# CONFIG — Email (IONOS IMAP/SMTP)
+# ─────────────────────────────────────────────────────────────
+IONOS_EMAIL = os.getenv("IONOS_EMAIL", "")
+IONOS_PASSWORD = os.getenv("IONOS_PASSWORD", "")
+IONOS_IMAP_HOST = os.getenv("IONOS_IMAP_HOST", "imap.ionos.com")
+IONOS_IMAP_PORT = int(os.getenv("IONOS_IMAP_PORT", "993"))
+IONOS_SMTP_HOST = os.getenv("IONOS_SMTP_HOST", "smtp.ionos.com")
+IONOS_SMTP_PORT = int(os.getenv("IONOS_SMTP_PORT", "587"))
+
+# ─────────────────────────────────────────────────────────────
 # CONFIG — Tools
 # ─────────────────────────────────────────────────────────────
 ALPHA_VANTAGE_API_KEY = os.getenv("ALPHA_VANTAGE_API_KEY")
@@ -260,8 +270,12 @@ class AgememConfig:
     SKILL_DEFAULT_RELEVANCE: float = 0.6
     """Default relevance score for skill hint messages."""
 
-    SKILL_TRIGGER_MIN_MATCHES: int = 1
-    """Minimum keyword matches required to trigger a skill."""
+    SKILL_TRIGGER_MIN_MATCHES: int = 2
+    """Minimum keyword matches required to trigger a skill.
+
+    Set to 2 to reduce false positives. A single common-word match (e.g.,
+    "contract" in isolation) should not fire a domain-specific skill.
+    """
 
     SKILL_CORPUS_PATH: Optional[str] = "corpus"
     """Path to corpus directory for loading skill documents."""

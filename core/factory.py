@@ -326,4 +326,11 @@ class OrchestratorFactory:
             from tools.browser_tools import tool_definitions as browser_tools
             result = web_tools + browser_tools + result
 
+        # Email tools are included if IONOS_EMAIL + IONOS_PASSWORD are configured
+        # (or if the YAML path sets tools.email = true)
+        import os
+        if os.getenv("IONOS_EMAIL") and os.getenv("IONOS_PASSWORD"):
+            from tools.email_tools import tool_definitions as email_tools
+            result = result + email_tools
+
         return result

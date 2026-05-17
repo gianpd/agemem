@@ -58,6 +58,7 @@ class ToolsSection:
     browser: bool = True
     corpus: bool = True
     introspection: bool = True
+    email: bool = False  # Disabled by default — requires IONOS credentials
 
 
 @dataclass
@@ -90,6 +91,17 @@ class BrowserSection:
 
 
 @dataclass
+class EmailSection:
+    enabled: bool = False
+    address: Optional[str] = None
+    password: Optional[str] = None
+    imap_host: str = "imap.ionos.com"
+    imap_port: int = 993
+    smtp_host: str = "smtp.ionos.com"
+    smtp_port: int = 587
+
+
+@dataclass
 class AgememYAMLConfig:
     """Complete configuration loaded from YAML."""
 
@@ -100,6 +112,7 @@ class AgememYAMLConfig:
     memory: MemorySection = field(default_factory=MemorySection)
     search: SearchSection = field(default_factory=SearchSection)
     browser: BrowserSection = field(default_factory=BrowserSection)
+    email: EmailSection = field(default_factory=EmailSection)
 
 
 # ── Helper: resolve a value with env fallback ──────────────────────────────────
@@ -206,6 +219,7 @@ def _parse_tools(raw: dict[str, Any]) -> ToolsSection:
         browser=s.get("browser", True),
         corpus=s.get("corpus", True),
         introspection=s.get("introspection", True),
+        email=s.get("email", False),
     )
 
 
@@ -241,6 +255,19 @@ def _parse_browser(raw: dict[str, Any]) -> BrowserSection:
     return BrowserSection(
         cdp_endpoint=_resolve_str(s.get("cdp_endpoint"), "BROWSER_CDP_ENDPOINT", ""),
         connect_over_cdp=_resolve_bool(s.get("connect_over_cdp"), "BROWSER_CONNECT_OVER_CDP", False),
+    )
+
+
+def _parse_email(raw: dict[str, Any]) -> EmailSection:
+    s = raw.get("email", {})
+    return EmailSection(
+        enabled=_resolve_bool(s.get("enabled"), "EMAIL_ENABLED", False),
+        address=_resolve_optional_str(s.get("address"), "IONOS_EMAIL"),
+        password=_resolve_optional_str(s.get("password"), "IONOS_PASSWORD"),
+        imap_host=_resolve_str(s.get("imap_host"), "IONOS_IMAP_HOST", "imap.ionos.com"),
+        imap_port=_resolve_int(s.get("imap_port"), "IONOS_IMAP_PORT", 993),
+        smtp_host=_resolve_str(s.get("smtp_host"), "IONOS_SMTP_HOST", "smtp.ionos.com"),
+        smtp_port=_resolve_int(s.get("smtp_port"), "IONOS_SMTP_PORT", 587),
     )
 
 
@@ -295,6 +322,7 @@ def load_config(path: Optional[Path] = None) -> AgememYAMLConfig:
         memory=_parse_memory(raw),
         search=_parse_search(raw),
         browser=_parse_browser(raw),
+        email=_parse_email(raw),
     )
 
 
@@ -367,6 +395,7 @@ def merge_tool_config(global_tools: ToolsSection, tenant_overrides: dict[str, bo
         browser=tenant_overrides.get("browser", global_tools.browser),
         corpus=tenant_overrides.get("corpus", global_tools.corpus),
         introspection=tenant_overrides.get("introspection", global_tools.introspection),
+        email=tenant_overrides.get("email", global_tools.email),
     )
     return merged
 
@@ -390,5 +419,9 @@ def resolve_tool_list(cfg: AgememYAMLConfig) -> list[dict]:
     if cfg.tools.browser:
         from tools.browser_tools import tool_definitions as browser_tools
         result.extend(browser_tools)
+
+    if cfg.tools.email:
+        from tools.email_tools import tool_definitions as email_tools
+        result.extend(email_tools)
 
     return result
