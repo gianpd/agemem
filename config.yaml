@@ -17,7 +17,7 @@ server:
 
 llm:
   base_url: "https://openrouter.ai/api"
-  model: "google/gemini-3.1-flash-lite-preview"
+  model: "qwen/qwen3.6-35b-a3b"  # "google/gemini-3.1-flash-lite-preview"  # "deepseek/deepseek-v4-flash"     # "google/gemini-3-flash-preview"
   max_tokens: 12324
   temperature: 1
   api_key: null          # → API_KEY / OPENAI_API_KEY env
@@ -72,3 +72,12 @@ tenants:
   enabled: true
   dir: "tenants"              # directory containing tenant subdirectories
   max_per_registry: 50        # max cached tenant orchestrators
+
+telegram:
+  bot_token: null              # from @BotFather; also set TELEGRAM_BOT_TOKEN env var
+  mode: "polling"              # "polling" or "webhook"
+  webhook_url: null            # required for webhook mode
+  webhook_port: 8443           # webhook listen port
+  api_base: "http://localhost:8010/api/v1"  # AgeMem API server URL
+  streaming_enabled: true      # use SSE streaming (recommended)
+  allowed_user_ids: []         # empty = allow all; list of ints to restrict

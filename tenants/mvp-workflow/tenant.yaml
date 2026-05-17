@@ -1,0 +1,10 @@
+name: "MVP Workflow Orchestrator"
+system_prompt_path: "system-prompt.md"
+llm:
+  model: "deepseek/deepseek-v4-flash"
+  temperature: 0.7
+tools:
+  web_search: true
+  browser: true
+  corpus: true
+  introspection: true

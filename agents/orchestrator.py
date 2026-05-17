@@ -41,7 +41,7 @@ import time
 from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Any
+from typing import Generator, Optional, Any
 
 from core.types import (
     ContextMessage,
@@ -810,6 +810,360 @@ class Orchestrator:
         self._post_turn_thread.start()
 
         return assistant_text
+
+    # ── Streaming variant ────────────────────────────────────────────────────
+
+    def chat_stream(
+        self, user_input: str, images: Optional[list[str]] = None
+    ) -> Generator[dict, None, None]:
+        """
+        Streaming variant of chat(). Yields SSE event dicts as the turn progresses.
+
+        Yields:
+            {"type": "thinking", "data": None}
+            {"type": "tool_start", "data": {"name": str, "arguments": dict}}
+            {"type": "tool_result", "data": {...}}
+            {"type": "token", "data": str}
+            {"type": "done", "data": {"response": str, "turn": int, ...}}
+            {"type": "error", "data": {"message": str}}
+        """
+        # Ensure previous post-turn work completes before mutating state
+        if self._post_turn_thread is not None:
+            self._post_turn_thread.join()
+            self._post_turn_thread = None
+
+        t0 = time.time()
+        turn = self._stm.current_turn()
+        stats_before = self._stm.stats()
+        tracer = get_tracer()
+
+        # Reset tool tracker for this turn
+        self._tool_tracker.reset()
+        ops: list[MemoryOpResult] = []
+
+        try:
+            # ── 1a. Prevent overflow before any LLM call ──────────────────────
+            overflow_ops = self._stm.force_fit()
+            ops.extend(overflow_ops)
+            for op in overflow_ops:
+                tracer.log_memory_op(
+                    op_type="STM_OVERFLOW_GUARD",
+                    detail=op.detail or "",
+                    success=op.success,
+                    trigger=op.trigger.value if hasattr(op.trigger, 'value') else str(op.trigger),
+                )
+
+            # ── 1b. Retrieve relevant LTM entries into STM ─────────────────────
+            persistence_need = assess_persistence_need(user_input)
+            if persistence_need.urgency == PersistenceUrgency.IMMEDIATE:
+                from memory.ltm_introspection import force_memory_persistence, validate_memory_commit
+                persist_result = force_memory_persistence(
+                    content=persistence_need.suggested_content or user_input,
+                    ltm_store=self._ltm,
+                    learning_score=0.9,
+                    source_turn=self._stm.current_turn(),
+                    trigger="explicit_command",
+                )
+                if persist_result.success:
+                    validate_memory_commit(
+                        memory_id=persist_result.memory_id,
+                        expected_content=persistence_need.suggested_content,
+                        ltm_store=self._ltm,
+                    )
+                    self._stm.add_message(
+                        role="system",
+                        content=f"[MEMORY STORED] {persistence_need.suggested_content[:200]}",
+                        relevance_score=1.0,
+                        is_pinned=False,
+                    )
+
+            if self._context_retriever is not None:
+                relevant = self._context_retriever.retrieve(
+                    current_query=user_input,
+                    recent_messages=self._stm.messages(),
+                    current_turn=self._stm.current_turn(),
+                    top_k=5,
+                )
+            else:
+                relevant = self._ltm.search(user_input, top_k=5)
+            if relevant:
+                retrieve_op = self._stm.retrieve(relevant, trigger=TriggerKind.SYSTEM_RULE)
+                ops.append(retrieve_op)
+            else:
+                corpus_context = self._search_corpus_for_context(user_input)
+                if corpus_context:
+                    self._stm.add_message(
+                        role="system",
+                        content=f"[CORPUS CONTEXT]\n{corpus_context}",
+                        relevance_score=0.9,
+                        is_pinned=False,
+                    )
+
+            # ── 1c. Detect and inject relevant skills ──────────────────────────
+            skills = self._skill_manager.detect_skills(user_input)
+            for skill in skills:
+                doc_id_hint = f"read_document('{skill.source_doc_id or skill.skill_id}')"
+                self._stm.add_message(
+                    role="system",
+                    content=f"[SKILL HINT: {skill.name}] {skill.hint_message} Full skill: {doc_id_hint}",
+                    relevance_score=self._config.SKILL_DEFAULT_RELEVANCE,
+                    is_pinned=False,
+                )
+
+            # ── 2. Begin main LLM call with tool support ──────────────────────
+            if images and len(images) > 0:
+                content_parts: list[dict] = [{"type": "text", "text": user_input}]
+                for img_b64 in images:
+                    url = img_b64 if img_b64.startswith("data:") else f"data:image/jpeg;base64,{img_b64}"
+                    content_parts.append({"type": "image_url", "image_url": {"url": url}})
+                self._stm.add_message(
+                    role="user", content=user_input, content_parts=content_parts, relevance_score=1.0,
+                )
+            else:
+                self._stm.add_message(role="user", content=user_input, relevance_score=1.0)
+
+            yield {"type": "thinking", "data": None}
+
+            # Tool call loop — streaming LLM calls
+            assistant_text = ""
+            max_tool_iterations = 30
+            tool_iterations = 0
+            turn_tool_calls: list[ToolCallTrace] = []
+
+            while tool_iterations < max_tool_iterations:
+                messages = self._stm.openai_messages()
+                tool_iterations += 1
+
+                # Use streaming LLM call
+                try:
+                    accumulated = ""
+                    token_gen = self._llm.chat_stream(
+                        messages=messages,
+                        model=self._config.DEFAULT_MODEL,
+                        max_tokens=self._config.DEFAULT_MAX_TOKENS,
+                        temperature=self._config.DEFAULT_TEMPERATURE,
+                        tools=self._tools if self._tools else None,
+                    )
+
+                    for item in token_gen:
+                        if isinstance(item, str):
+                            accumulated += item
+                            yield {"type": "token", "data": item}
+                        else:
+                            # ToolCallResponse or TextToolCallResponse — break inner loop
+                            # Yield accumulated text as final token batch (handled below)
+                            raise item
+
+                    # If we got here, the LLM returned a complete text response
+                    assistant_text = accumulated
+                    break
+
+                except ToolCallResponse as e:
+                    if tool_iterations >= max_tool_iterations:
+                        assistant_text = "[SYSTEM] Maximum tool call iterations reached."
+                        break
+
+                    tool_call = e.tool_call
+                    tool_name = tool_call.function.name
+                    tool_call_id = getattr(tool_call, 'id', f"call_{tool_iterations}")
+
+                    try:
+                        tool_args = (
+                            json.loads(tool_call.function.arguments)
+                            if isinstance(tool_call.function.arguments, str)
+                            else tool_call.function.arguments
+                        )
+                    except (json.JSONDecodeError, TypeError):
+                        tool_args = {}
+
+                    # Yield tool_start event
+                    yield {"type": "tool_start", "data": {"name": tool_name, "arguments": tool_args}}
+
+                    # LoopGuard check
+                    call = ToolCall(name=tool_name, arguments=tool_args)
+                    if self._tool_tracker.record(call):
+                        self._stm.add_message(
+                            role="user",
+                            content="[SYSTEM] Duplicate tool call detected.",
+                            relevance_score=0.0,
+                        )
+                        continue
+
+                    tstart = time.time()
+                    result = self._tool_executor.execute(tool_name, tool_args)
+                    tool_duration = (time.time() - tstart) * 1000
+
+                    turn_tool_calls.append(ToolCallTrace(
+                        name=tool_name, arguments=tool_args,
+                        result=result.output[:500] if result.output else "",
+                        duration_ms=result.duration_ms, success=result.success,
+                    ))
+
+                    # Yield tool_result event
+                    result_preview = (result.output[:200] + "...") if result.output and len(result.output) > 200 else result.output
+                    yield {
+                        "type": "tool_result",
+                        "data": {
+                            "name": tool_name,
+                            "success": result.success,
+                            "duration_ms": result.duration_ms,
+                            "result_preview": result_preview or "",
+                        },
+                    }
+
+                    if result.should_inject_to_stm and result.stm_injection_data:
+                        self._stm.retrieve(result.stm_injection_data, trigger=TriggerKind.MAIN_AGENT)
+                    ops.extend(result.side_effects)
+
+                    # Add tool call + result to STM
+                    tc_data = [{
+                        "id": tool_call_id,
+                        "type": "function",
+                        "function": {
+                            "name": tool_name,
+                            "arguments": json.dumps(tool_args) if isinstance(tool_args, dict) else str(tool_args),
+                        },
+                    }]
+                    self._stm.add_message(role="assistant", content=None, relevance_score=0.2, tool_calls=tc_data)
+                    self._stm.add_message(role="tool", content=result.output, relevance_score=0.9, tool_call_id=tool_call_id)
+                    continue
+
+                except TextToolCallResponse as e:
+                    if tool_iterations >= max_tool_iterations:
+                        assistant_text = "[SYSTEM] Maximum tool call iterations reached."
+                        break
+
+                    tool_call = e.tool_call
+                    tool_name = tool_call.function.name
+                    tool_call_id = tool_call.id
+                    tool_args = tool_call.function.arguments
+
+                    yield {"type": "tool_start", "data": {"name": tool_name, "arguments": tool_args}}
+
+                    call = ToolCall(name=tool_name, arguments=tool_args)
+                    if self._tool_tracker.record(call):
+                        self._stm.add_message(
+                            role="user",
+                            content="[SYSTEM] Duplicate tool call detected.",
+                            relevance_score=0.0,
+                        )
+                        continue
+
+                    tstart = time.time()
+                    result = self._tool_executor.execute(tool_name, tool_args)
+                    tool_duration = (time.time() - tstart) * 1000
+
+                    turn_tool_calls.append(ToolCallTrace(
+                        name=tool_name, arguments=tool_args,
+                        result=result.output[:500] if result.output else "",
+                        duration_ms=result.duration_ms, success=result.success,
+                    ))
+
+                    result_preview = (result.output[:200] + "...") if result.output and len(result.output) > 200 else result.output
+                    yield {
+                        "type": "tool_result",
+                        "data": {
+                            "name": tool_name,
+                            "success": result.success,
+                            "duration_ms": result.duration_ms,
+                            "result_preview": result_preview or "",
+                        },
+                    }
+
+                    if result.should_inject_to_stm and result.stm_injection_data:
+                        self._stm.retrieve(result.stm_injection_data, trigger=TriggerKind.MAIN_AGENT)
+                    ops.extend(result.side_effects)
+
+                    tc_data = [{
+                        "id": tool_call_id,
+                        "type": "function",
+                        "function": {
+                            "name": tool_name,
+                            "arguments": json.dumps(tool_args) if isinstance(tool_args, dict) else str(tool_args),
+                        },
+                    }]
+                    self._stm.add_message(role="assistant", content=None, relevance_score=0.2, tool_calls=tc_data)
+                    self._stm.add_message(role="tool", content=result.output, relevance_score=0.9, tool_call_id=tool_call_id)
+                    continue
+
+                except RuntimeError:
+                    assistant_text = "[SYSTEM] LLM call failed. Providing best-effort response."
+                    break
+
+            # ── Add assistant response to STM ──────────────────────────────────
+            self._stm.add_message(role="assistant", content=assistant_text, relevance_score=0.8)
+
+            # ── Post-response overflow guard ───────────────────────────────────
+            post_ops = self._stm.force_fit()
+            ops.extend(post_ops)
+            for op in post_ops:
+                tracer.log_memory_op(
+                    op_type="POST_OVERFLOW_GUARD",
+                    detail=op.detail or "",
+                    success=op.success,
+                )
+
+            self._stm.increment_turn()
+            turn_after = self._stm.current_turn()
+
+            # ── Persist STM before returning ───────────────────────────────────
+            self._persist_stm()
+
+            # ── Trace ──────────────────────────────────────────────────────────
+            turn_latency = (time.time() - t0) * 1000
+            stats_after = self._stm.stats()
+            trace = TurnTrace(
+                turn_index=turn_after,
+                user_input=user_input,
+                assistant_response=assistant_text,
+                stm_stats_before=stats_before,
+                stm_stats_after=stats_after,
+                ops_applied=list(ops),
+                tool_calls=turn_tool_calls,
+                feedback=None,
+                memory_agent_rationale="",
+                latency_ms=turn_latency,
+                prompt_versions=dict(self._prompt_versions),
+            )
+            self._traces.append(trace)
+
+            # ── Seed logging ───────────────────────────────────────────────────
+            if turn_tool_calls:
+                self._write_seed(
+                    user_input=user_input,
+                    tool_calls=turn_tool_calls,
+                    final_response=assistant_text,
+                    turn_index=turn_after,
+                    latency_ms=turn_latency,
+                )
+
+            # ── Fire post-turn in background thread ───────────────────────────
+            self._post_turn_thread = threading.Thread(
+                target=self._run_post_turn,
+                args=(turn_after, assistant_text, trace),
+                daemon=True,
+            )
+            self._post_turn_thread.start()
+
+            # ── Yield final done event ─────────────────────────────────────────
+            yield {
+                "type": "done",
+                "data": {
+                    "response": assistant_text,
+                    "turn": turn_after,
+                    "stm_tokens": stats_after.total_tokens,
+                    "stm_utilisation": stats_after.utilisation_ratio,
+                    "stm_messages": stats_after.message_count,
+                    "ltm_entries": self._ltm.size(),
+                    "learning_score": None,
+                    "latency_ms": turn_latency,
+                },
+            }
+
+        except Exception as exc:
+            import logging as _logging
+            _logging.getLogger(__name__).exception("chat_stream failed")
+            yield {"type": "error", "data": {"message": str(exc)}}
 
     # ── Seed logging helper ──────────────────────────────────────────────────
 

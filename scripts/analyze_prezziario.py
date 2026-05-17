@@ -83,7 +83,7 @@ def check_structural(df: pd.DataFrame) -> Findings:
     f = Findings(axis="structural", severity="ok")
 
     expected_cols = {"tariff_code", "nr", "description", "unit", "price", "text_vector"}
-    optional_cols = {"original_description"}
+    optional_cols = {"original_description", "is_section_header"}
     actual_cols = set(df.columns)
     missing = expected_cols - actual_cols
     extra = actual_cols - expected_cols - optional_cols

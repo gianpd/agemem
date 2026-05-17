@@ -1,263 +1,213 @@
-# AgeMem — Memory Data Layer for the Agentic AI Era
+# Prova Tecnica — Tuurbo.ai
 
-**Inference-only, privacy-first, long-term + short-term memory management for LLM agents on any hardware.**
-
-[![Tests](https://img.shields.io/badge/tests-35%20passing-brightgreen)](tests/test_agemem.py)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org)
-[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+**Gara tecnica** per lo sviluppo di un Cloudflare Worker che opera come reverse proxy intelligente davanti a siti web statici, ottimizzando la delivery dei contenuti per crawler AI, SEO automatico con LLM e pre-rendering server-side.
 
 ---
 
-## The Problem We're Solving
+## Panoramica
 
-Every serious agent deployment hits the same wall.
+La prova consiste nel costruire, in **5 ore**, tre livelli progressivi di funzionalità su un Cloudflare Worker posizionato davanti a uno dei seguenti siti (assegnato all'inizio):
 
-You can buy a 1-million-token context window. You can throw a 70B model at it. You'll still watch your agent hallucinate a user preference it was told three sessions ago, because that fact was silently evicted when the context overflowed — or it was buried so deep in a sea of irrelevant tokens that the model's attention never reached it.
+| Sito                      | URL                              |
+|---------------------------|----------------------------------|
+| Tuurbo Blog               | https://www.tuurbo-blog.com      |
+| Tuurbo E-Commerce         | https://www.tuurbo-ecommerce.com |
+| Tuurbo Trainer            | https://www.tuurbo-trainer.com   |
 
-**The memory wall is not a model problem. It is a systems problem.**
+**Vincolo fondamentale:** il sito non è modificabile — nessun accesso al repo, nessuna modifica ai file. Ogni funzionalità passa esclusivamente dal Worker Cloudflare.
 
-The industry's current answer — bigger contexts, more VRAM, cloud-hosted memory APIs — is the software equivalent of solving a bad search engine by making the database bigger. It is compute-inefficient, privacy-hostile, and fundamentally non-local.
-
-AgeMem is built on a different thesis:
-
-> **500 perfectly curated memories on a 9B model will consistently outperform 10,000 uncurated RAG chunks on a 70B model.**
-
-We prove this not with benchmarks on a leased datacenter cluster, but on an **8GB RTX 4060 at 36 tokens/second**.
-
-
-## The core mission
-*The core mission of Agemem is to enable all individuals to deploy and execute autonomous AI agents on standard consumer-grade hardware, providing a reliable augmentation of their personal capabilities. We adhere to a local-first architectural philosophy. Consequently, we must utilize innovative engineering and rigorous optimization to ensure these agents perform effectively within the inherent resource limitations of non-specialized hardware.*
+I livelli sono progressivi e valutati indipendentemente: ci si può fermare dove si arriva.
 
 ---
 
-## What AgeMem Is
-
-AgeMem is a hybrid memory management system that gives any LLM agent — running on any OpenAI-compatible endpoint, including fully local models via Ollama — a disciplined, auditable memory architecture with two tiers:
-
-- **Short-Term Memory (STM)** — the active context window, managed with surgical precision. Messages are filtered by relevance score, summarised when the window fills, and hard-dropped only when no other option remains. Pinned content (system prompt, injected LTM) is never evicted under any pressure level.
-
-- **Long-Term Memory (LTM)** — a persistent store of high-value facts, promoted from STM based on a learning signal and retrieved via semantic search. Backed by `sqlite-vec` for vector similarity, with a Jaccard overlap fallback that works on CPU with zero dependencies.
-
-The system decides when to move information between tiers, when to compress, and when to discard — without requiring fine-tuned weights. It runs at inference time, on your hardware, with your data never leaving your machine.
-
----
-
-## Why Now
-
-Bryan Catanzaro (VP of Applied Deep Learning Research, NVIDIA) recently articulated what the open AI ecosystem is converging toward: *AI as open infrastructure*, not walled-garden products. The Nemotron Nano releases are one data point. Llama, Qwen, Mistral are others. Highly capable open models are rapidly approaching the quality of frontier closed APIs — and they run locally.
-
-When that transition completes, the final bottleneck will not be the model's reasoning. It will be **state management**. An agent that can reason beautifully but forgets everything is not an agent. It is an expensive autocomplete.
-
-AgeMem is building that missing layer — the memory infrastructure that makes local open models genuinely useful across sessions, users, and tasks.
-
----
-
-## Architecture
+## Architettura Generale
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                         Orchestrator                            │
-│  ┌──────────────┐  ┌─────────────────┐  ┌──────────────────┐   │
-│  │ System Rules │  │  Memory Agent   │  │ Learning Scorer  │   │
-│  │ (pure logic) │  │  (LLM-driven)   │  │ (self-assessed)  │   │
-│  └──────┬───────┘  └────────┬────────┘  └────────┬─────────┘   │
-│         │                   │                     │             │
-│  ┌──────▼───────────────────▼─────────────────────▼─────────┐  │
-│  │                    STM Context Window                      │  │
-│  │         FILTER · SUMMARY · RETRIEVE · force_fit           │  │
-│  └───────────────────────────┬───────────────────────────────┘  │
-│                               │ promote / retrieve               │
-│  ┌────────────────────────────▼──────────────────────────────┐  │
-│  │                      LTM Store                             │  │
-│  │     ADD · UPDATE · DELETE · SEARCH (semantic + overlap)    │  │
-│  │     sqlite-vec vector index  ·  JSON persistence           │  │
-│  └───────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────┘
+Client (Browser / Crawler)
+         │
+         ▼
+   Cloudflare Worker
+   ┌─────────────────────────────┐
+   │  Livello 1: Markdown per AI │
+   │  Livello 2: SEO via LLM     │
+   │  Livello 3: Pre-rendering   │
+   └─────────────────────────────┘
+         │
+         ▼
+     Sito Originale (statico, immutabile)
 ```
 
-### Three-layer control
+### Servizi esterni utilizzati
 
-**Layer 1 — System Rules (deterministic, zero LLM cost).** A pure rule engine fires memory operations based on measurable thresholds: context token utilisation, turn count, learning score magnitude. These rules form the correctness floor. They cannot be overridden by the agent.
+| Servizio     | Ruolo                                          |
+|-------------|------------------------------------------------|
+| **Cloudflare Workers** | Infrastruttura di esecuzione server-side     |
+| **OpenAI / Claude**    | LLM per generazione SEO e contenuti          |
+| **DataForSEO**         | Dati SERP (keyword, intent, volume, CPC, etc.) |
 
-**Layer 2 — Memory Agent (LLM-driven, dedicated sub-agent).** A separate LLM call handles qualitative decisions: what content is worth storing in LTM, which context messages are low-relevance, whether compression is warranted. Triggered by the rule engine, not on every turn, keeping inference cost bounded.
+### Credenziali (fornite all'inizio della prova)
 
-**Layer 3 — Learning Score (self-assessed signal).** After every N turns, the main agent rates its own output on a 0–1 novelty scale. Scores above the promotion threshold trigger LTM candidacy. Scores above the spike threshold bypass the periodic cadence entirely. This is the inference-time proxy for the reward signal that RL training would otherwise require.
-
----
-
-## Key Technical Properties
-
-### Dual overflow guard (the double-boundary invariant)
-
-A single `force_fit()` call at turn start is insufficient. An assistant response can itself be longer than the remaining token budget, pushing a 70% context to 105% in a single step. AgeMem enforces the overflow invariant at **both** message-append boundaries — before the user message and after the assistant response. Test T20 was written specifically to catch this failure mode.
-
-### Semantic deduplication
-
-`_find_similar()` uses full-content Jaccard similarity in the overlap-only path (not leading-word prefix matching, which collapses distinct facts that happen to share an opening phrase). When semantic search is enabled, cosine similarity on unit-normalised embeddings replaces the heuristic entirely, with a configurable threshold (`LTM_DEDUP_THRESHOLD=0.92`).
-
-### Hybrid retrieval scoring
-
-```
-score = 0.6 × cosine_similarity
-      + 0.25 × recency_decay (exp, 7-day half-life)
-      + 0.15 × learning_score
-```
-
-Semantic relevance dominates, but recent and high-salience entries get a measurable boost. Query expansion generates paraphrase variants and merges results, with per-variant attribution so you can measure which variant actually retrieved the winning entry.
-
-### Privacy by default
-
-The entire stack — `llama.cpp` inference, `sqlite-vec` vector index, GLiNER NER enrichment, JSON persistence — runs locally. No telemetry, no cloud round-trips, no API keys required beyond your local model server.
+- **Cloudflare:** invito via email all'account
+- **Claude:** API key `sk-ant-api03-...`
+- **OpenAI:** API key `sk-proj-...`
+- **DataForSEO:** email `tools@tuurbo.ai` / password `d16fcff96a4461d4`
 
 ---
 
-## Quickstart
+## Livello 1 — Versione per Modelli AI
 
-```python
-import openai
-from core.config import AgememConfig
-from agents.llm_client import LLMClient
-from agents.orchestrator import Orchestrator
+### Obiettivo
 
-client = openai.OpenAI(api_key="sk-...")          # or ollama / any compatible endpoint
-cfg = AgememConfig(DEFAULT_MODEL="gpt-4o-mini")
-llm = LLMClient(client, default_model=cfg.DEFAULT_MODEL)
-orch = Orchestrator(llm=llm, config=cfg)
+Quando un crawler AI (ChatGPT, Perplexity, Claude, etc.) visita una qualsiasi pagina del sito, il Worker intercetta la richiesta e restituisce una versione **markdown** pulita e strutturata, ottimizzata per il consumo da parte di un LLM.
 
-response = orch.chat("My name is Alice and I'm building a Kafka pipeline.")
-print(response)
+### Comportamento
 
-trace = orch.last_trace()
-print(f"STM: {trace.stm_stats_after.utilisation_ratio:.0%} full")
-print(f"LTM: {len(orch.ltm_snapshot())} entries stored")
+1. **Classificazione del client:** il Worker analizza lo `User-Agent` e altri header della request per determinare se il visitatore è un crawler AI.
+2. **Trasformazione:** se crawler AI → il contenuto HTML viene convertito in markdown:
+   - Solo testo rilevante: titolo, paragrafi, liste, link
+   - Scartati: navigazione, footer, cookie banner, elementi decorativi
+   - Link e immagini convertiti in sintassi markdown, preservando testo e attributi `alt`
+3. **Blocco metadati** in testa al markdown prodotto:
+
+```markdown
+# {Titolo della pagina}
+url: {url canonico}
+description: {descrizione}
+keyword: {keyword target}
+last-modified: {data}
+---
+
+{Contenuto in markdown}
 ```
 
-**For local models via Ollama:**
-```python
-client = openai.OpenAI(api_key="ollama", base_url="http://localhost:11434/v1")
-```
+### Rotta di test
 
-**Run the test suite (no API key, no network):**
-```bash
-python -m unittest tests.test_agemem -v
-# 35 tests, 0 failures
-```
+Esporre una rotta alternativa per testare il risultato senza simulare un crawler:
+- `{path}/llms`
+- `?debug=llm`
 
----
+### Criteri di valutazione
 
-## Configuration
-
-All thresholds live in a single `AgememConfig` dataclass in `core/config.py`. Nothing is hardcoded.
-
-| Parameter | Default | Effect |
-|---|---|---|
-| `STM_TOKEN_LIMIT` | 6000 | Hard context ceiling |
-| `STM_WARNING_THRESHOLD` | 0.75 | SUMMARY fires above this |
-| `STM_CRITICAL_THRESHOLD` | 0.90 | FILTER + hard-drop above this |
-| `LTM_PROMOTE_THRESHOLD` | 0.65 | Learning score → LTM ADD |
-| `LTM_DEDUP_THRESHOLD` | 0.92 | Cosine sim threshold for dedup (semantic) |
-| `LTM_DEDUP_OVERLAP_THRESHOLD` | 0.70 | Jaccard threshold for dedup (overlap fallback) |
-| `LEARNING_SCORE_PROMPT_EVERY_N` | 3 | Feedback collection cadence |
-| `TRIGGER_EVERY_N_TURNS` | 10 | Memory Agent full review cadence |
-| `MEMORY_AGENT_MODEL` | gpt-4o-mini | Can differ from main agent |
-| `ENABLE_QUERY_EXPANSION` | False | Multi-variant retrieval |
+- Coerenza della **logica di classificazione** (esplicita, prioritizzata, documentata nei commenti)
+- Non esiste una risposta unica: conta il ragionamento, non la lista di user-agent.
 
 ---
 
-## Project Structure
+## Livello 2 — SEO Tecnico con AI
+
+### Obiettivo
+
+Generare automaticamente tag SEO mancanti usando un LLM e iniettarli in ogni risposta HTML, senza toccare il repository del sito.
+
+### Flusso
 
 ```
-agemem/
-├── core/
-│   ├── types.py            # All data contracts
-│   └── config.py           # All thresholds — one place
-├── memory/
-│   ├── ltm_store.py        # LTM: ADD/UPDATE/DELETE/SEARCH/PRUNE
-│   ├── stm_context.py      # STM: FILTER/SUMMARY/RETRIEVE/force_fit
-│   ├── embedding.py        # Embedding model (lazy-loaded)
-│   └── vector_index.py     # sqlite-vec wrapper
-├── triggers/
-│   └── system_rules.py     # Deterministic rule engine (R1–R4)
-├── agents/
-│   ├── llm_client.py       # OpenAI-compatible wrapper
-│   ├── memory_agent.py     # Qualitative memory decisions
-│   ├── learning_scorer.py  # Self-assessment feedback
-│   └── orchestrator.py     # Turn coordinator
-├── tools/
-│   └── query_expansion.py  # Paraphrase variant generation
-└── tests/
-    └── test_agemem.py      # 35 offline unit tests — no LLM required
+HTTP Request
+    │
+    ▼
+Recupero dati SERP da DataForSEO (keyword, intent, volume, CPC, competitor, SERP features)
+    │
+    ▼
+Costruzione prompt condizionale per LLM
+    │
+    ▼
+Chiamata LLM → generazione tag SEO
+    │
+    ▼
+Iniezione nella risposta HTML
 ```
 
----
+### Tag iniettati
 
-## Roadmap
+| Tag                                    | Note                                    |
+|----------------------------------------|-----------------------------------------|
+| `<title>`                              | Con regole SEO condizionali             |
+| `<meta name="description">`            | Con regole SEO condizionali             |
+| `og:title`, `og:description`, `og:url`, `og:type` | Open Graph                        |
+| `<link rel="canonical">`               | URL canonico corretto                   |
+| JSON-LD structured data                | `WebSite` + `SearchAction` in homepage; `BreadcrumbList` nelle pagine interne |
 
-The following items are actively being worked on or designed. Contributions in any of these areas are especially welcome.
+### Regole condizionali (implementate nel codice, NON nel prompt)
 
-**Near-term**
-- [ ] MRR@K evaluation harness with `SearchTrace` instrumentation and SQLite logging
-- [ ] Variant hit-rate metric — measures query expansion ROI against latency cost
-- [ ] `_find_similar` semantic path for overlap-only stores (full Jaccard → embedding upgrade path)
-- [ ] Entity-retention checks via GLiNER NER to prevent important named entities being pruned
+Le regole sono valutate **nell'ordine**:
 
-**Medium-term**
-- [ ] Multi-agent memory sharing — shared LTM store across agent instances with conflict resolution
-- [ ] Memory compaction — periodic background consolidation of related LTM entries
-- [ ] Streaming token counting for models with non-whitespace tokenisers
-- [ ] Benchmarks on AgeMem paper tasks: ALFWorld, SciWorld, BabyAI
+#### Regola 1 — Intento di ricerca
+| Intento        | Regola title                                      |
+|----------------|---------------------------------------------------|
+| `informational`| Inizia con domanda o "Come", "Cosa", "Perché"     |
+| `transactional`| Contiene verbo d'azione: "Scopri", "Prova", "Ottieni" |
+| `navigational` | Il brand compare in prima posizione               |
 
-**Long-term vision**
-- [ ] On-device fine-tuning of the memory promotion policy using AgeMem's own `learning_score` signal as reward — closing the loop between inference-only and the RL training the original paper required
-- [ ] Cross-session memory graphs — structured entity relationships, not just flat key-value facts
-- [ ] Memory federation — privacy-preserving sync across devices with local encryption
+#### Regola 2 — CPC
+| CPC        | Regola description                                   |
+|------------|------------------------------------------------------|
+| > €2       | **Non** usare le stesse parole dei primi 3 risultati SERP nei primi 10 token |
+| ≤ €2       | Nessun vincolo di differenziazione                    |
 
----
+#### Regola 3 — SERP Features
+| Feature            | Regola                                                            |
+|--------------------|-------------------------------------------------------------------|
+| Featured snippet   | Title formulato come risposta diretta a una domanda               |
+| Knowledge panel    | JSON-LD include campi aggiuntivi: founder, foundingDate, description |
+| Nessuna feature    | Nessun vincolo aggiuntivo                                         |
 
-## Contributing
+#### Regola 4 — Volume
+| Volume          | Regola title                                       |
+|-----------------|----------------------------------------------------|
+| > 1.000/mese    | Keyword principale entro i primi 30 caratteri      |
+| ≤ 1.000/mese    | Priorità alla leggibilità, posizione keyword flessibile |
 
-AgeMem is at an inflection point. The core architecture is proven and tested. The retrieval layer is getting measurably better. The gap between this system and the RL-trained AgeMem paper baseline is understood and documented — and there is a clear engineering path to close it without requiring fine-tuning compute.
+### Vincoli architetturali
 
-**This is the moment to get involved.**
-
-If you work on any of the following, your contribution will have immediate, measurable impact:
-
-- **Retrieval quality** — embedding models, reranking, hybrid BM25+semantic, query expansion tuning
-- **Evaluation** — MRR@K harness, shadow-mode A/B testing, benchmark integration (ALFWorld, BabyAI)
-- **Local inference** — llama.cpp integration, quantisation testing, edge hardware profiling
-- **NLP** — NER-guided memory promotion, entity extraction, coreference resolution
-- **Infrastructure** — async orchestration, multi-agent coordination, persistence backends
-
-To contribute:
-
-1. Fork and clone the repo
-2. Run `python -m unittest tests.test_agemem -v` — all 35 should pass
-3. Open an issue describing what you want to work on, or pick one from the roadmap
-4. Submit a PR with tests — the test suite is the contract
-
-Please read the inline documentation in `core/config.py` and `memory/ltm_store.py` before opening a PR. The codebase is intentionally small and readable. A new contributor should be able to understand the full system in an afternoon.
+- **Storage:** i risultati LLM vanno messi in cache/storage. Chiamare l'LLM a ogni richiesta HTTP è un errore.
+- **Fallback:** se DataForSEO non risponde, l'LLM va in errore, o si supera una soglia di latenza → servire comunque la pagina con valori di fallback.
+- **Verificabilità:** due pagine con intenti diversi devono produrre prompt — e output — diversi.
 
 ---
 
-## Why AgeMem Matters
+## Livello 3 — Pre-rendering per Crawler
 
-NVIDIA's Catanzaro framed it precisely: *"Every fast computer is also a slow computer."* The purpose of accelerated compute is not to do everything — it is to prioritise and focus on the workloads that matter.
+### Obiettivo
 
-The agent memory problem is the same problem. A 1-million-token context is not intelligence. It is compute spent on attention over irrelevant tokens. AgeMem applies the same logic that makes accelerated computing efficient to the software layer: filter ruthlessly, retain purposefully, retrieve precisely.
+Garantire che i crawler (motori di ricerca e AI) ricevano una versione **completa** della pagina con tutto il contenuto JavaScript già risolto e presente come **HTML statico**, senza che gli utenti normali subiscano rallentamenti.
 
-As open-weight models get smaller and smarter — Llama, Qwen, Nemotron, and whatever comes next — the model ceases to be the bottleneck. The agent that wins in a world of capable local models is the one with the best memory, not the biggest context.
+### Flusso
 
-AgeMem is building that memory layer. It is open, auditable, runs on your hardware, and is designed to be extended by the community.
+| Tipo di richiesta | Comportamento                                                    |
+|-------------------|------------------------------------------------------------------|
+| **Utente normale** | La richiesta passa **invariata**, senza latenza aggiuntiva       |
+| **Crawler**        | La richiesta viene intercettata: il Worker restituisce una versione pre-renderizzata con JS già eseguito lato server |
 
-**Come build it with us.**
+### Vincoli
+
+1. Il risultato del pre-rendering va in **storage**: richieste crawler successive non devono rieseguire il processo.
+2. **Fallback:** se il processo fallisce o supera il timeout → servire la pagina originale. Meglio una risposta parziale che nessuna risposta.
+3. La scelta implementativa (es. utilizzo di funzionalità server-side JS di Cloudflare) va **motivata nei commenti del codice**.
 
 ---
 
-## Reference
+## Documentazione Richiesta
 
-Yu, Y., Yao, L., Xie, Y., Tan, Q., Feng, J., Li, Y., & Wu, L. (2026). *Agentic Memory: Learning Unified Long-Term and Short-Term Memory Management for Large Language Model Agents*. arXiv:2601.01885.
+- **Niente documenti separati.**
+- Commentare il codice dove le scelte non sono ovvie, in particolare:
+  - Logica di classificazione crawler AI (Livello 1)
+  - Regole di costruzione del prompt LLM (Livello 2)
+- Lasciare un **README breve** (questo file) con:
+  - Istruzioni di deploy
+  - Descrizione di cosa fa ogni Worker
 
 ---
 
-*AgeMem is an independent open-source project. It is not affiliated with or endorsed by NVIDIA, Anthropic, or the authors of the AgeMem paper.*
+## Assegnazione Sito e Inizio Prova
+
+All'inizio della prova verrà comunicato il sito su cui lavorare tra i tre disponibili. La prova ha una durata complessiva di **5 ore**.
+
+---
+
+## Deployment
+
+1. Accettare l'invito Cloudflare ricevuto via email
+2. Configurare il Worker nel dashboard Cloudflare
+3. Puntare il Worker sul dominio assegnato come reverse proxy
+4. Verificare il funzionamento tramite la rotta `?debug=llm` (Livello 1)
+5. Monitorare i log per validare i tre livelli

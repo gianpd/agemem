@@ -23,6 +23,7 @@ dependencies = [
     "pdf2image>=1.17.0",
     "faiss-cpu>=1.13.2",
     "docling>=2.77.0",
+    "python-telegram-bot[job-queue]>=22.0",
 ]
 
 [project.optional-dependencies]
@@ -40,6 +41,7 @@ ingest = [
 [project.scripts]
 agemem = "main:main"
 agemem-api = "api.app:run"
+agemem-tgbot = "tgbot.bot:main"
 
 [build-system]
 requires = ["hatchling"]
