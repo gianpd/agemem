@@ -759,43 +759,39 @@ class LLMClient:
                                 if hasattr(func, "arguments") and func.arguments:
                                     tool_call_acc[idx]["arguments"] += func.arguments
 
-                        # If stream finished with tool calls, construct and yield them
-                        if finish_reason == "tool_calls" or finish_reason == "stop":
-                            if tool_call_acc:
-                                # Construct tool call objects from accumulated fragments
-                                for idx in sorted(tool_call_acc.keys()):
-                                    tc = tool_call_acc[idx]
-                                    name = tc["name"].strip()
-                                    if not name or not isinstance(name, str):
-                                        continue
-                                    # Build a mock tool call object
-                                    mock_tc = type('ToolCall', (), {
-                                        'id': tc["id"],
-                                        'type': 'function',
-                                        'function': type('Function', (), {
-                                            'name': name,
-                                            'arguments': tc["arguments"],
-                                        })(),
-                                    })()
-                                    yield ToolCallResponse(mock_tc)
-                                    return
-                        continue
-
                     # Handle text content delta
                     content = getattr(delta, "content", None)
                     if content:
                         accumulated_content += content
                         yield content
 
-                    # End of stream — check for text-based tool calls in accumulated content
+                    # End of stream — check for tool calls (accumulated) and text-based tool calls
                     if finish_reason == "stop" or finish_reason == "tool_calls":
+                        # First, yield API-native tool calls accumulated from deltas
+                        if tool_call_acc:
+                            for idx in sorted(tool_call_acc.keys()):
+                                tc = tool_call_acc[idx]
+                                name = tc["name"].strip()
+                                if not name or not isinstance(name, str):
+                                    continue
+                                # Build a mock tool call object
+                                mock_tc = type('ToolCall', (), {
+                                    'id': tc["id"],
+                                    'type': 'function',
+                                    'function': type('Function', (), {
+                                        'name': name,
+                                        'arguments': tc["arguments"],
+                                    })(),
+                                })()
+                                yield ToolCallResponse(mock_tc)
+                                return
+                        # Then check for text-based tool calls in accumulated content
                         if tools and accumulated_content:
                             text_tool_calls = detect_text_tool_calls(accumulated_content)
                             if text_tool_calls:
                                 yield TextToolCallResponse(text_tool_calls[0])
                                 return
 
-                # Stream exhausted normally
                 return
 
             except Exception as exc:

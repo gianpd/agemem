@@ -75,6 +75,59 @@ class TestLLMClientFinishReasons(unittest.TestCase):
         self.assertEqual(text_parts, [],
             f"Expected no content on content_filter, got: {text_parts}")
 
+    def test_tool_call_deltas_in_earlier_chunks_finish_in_later_chunk(self):
+        """B5: Tool call deltas arrive in earlier chunks, but the final chunk
+        has finish_reason='tool_calls' with NO tool_calls delta. This is how
+        some providers (OpenRouter with Qwen) stream tool calls.
+        
+        The finish_reason check for tool_call_acc must NOT be inside the
+        `if tc_deltas:` block — it must fire on any chunk with finish_reason.
+        """
+        from agents.llm_client import ToolCallResponse
+
+        # Helper to make a chunk with tool_call deltas
+        def _make_tc_chunk(finish_reason=None, index=0, tc_id=None, name=None, arguments=None):
+            chunk = MagicMock()
+            chunk.usage = None
+            delta = MagicMock()
+            delta.content = None  # No text content during tool call generation
+            tc = MagicMock()
+            tc.index = index
+            tc.id = tc_id
+            tc.function = MagicMock()
+            tc.function.name = name
+            tc.function.arguments = arguments
+            delta.tool_calls = [tc]
+            choice = MagicMock()
+            choice.delta = delta
+            choice.finish_reason = finish_reason
+            chunk.choices = [choice]
+            return chunk
+
+        chunks = [
+            _make_tc_chunk(finish_reason=None, index=0, tc_id="call_1", name="web_"),
+            _make_tc_chunk(finish_reason=None, index=0, name="search", arguments='{"query"'),
+            _make_tc_chunk(finish_reason=None, index=0, arguments=': "hello"}'),
+            # FINAL CHUNK: finish_reason=tool_calls but NO tc_deltas on delta
+            _make_chunk(content="", finish_reason="tool_calls"),
+        ]
+
+        self.client.chat.completions.create.return_value = chunks
+
+        results = list(self.llm.chat_stream(
+            messages=[{"role": "user", "content": "search for hello"}],
+            max_tokens=200,
+            tools=[{"type": "function", "function": {"name": "web_search", "parameters": {}}}],
+        ))
+
+        # Must have yielded a ToolCallResponse
+        tool_calls = [r for r in results if isinstance(r, ToolCallResponse)]
+        self.assertEqual(len(tool_calls), 1,
+            f"BUG B5: ToolCallResponse not yielded when finish_reason "
+            f"arrived on chunk without tc_deltas. Got: {results}")
+        self.assertEqual(tool_calls[0].tool_call.function.name, "web_search")
+        self.assertEqual(tool_calls[0].tool_call.function.arguments, '{"query": "hello"}')
+
     def test_content_filter_with_partial_content(self):
         """If content was partially generated before the content filter
         kicked in, that partial content should be preserved."""
