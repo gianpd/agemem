@@ -17,6 +17,7 @@ from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 from api.v1.schemas import (
     DocumentInfo,
     DocumentListResponse,
+    DocumentResponse,
     IngestRequest,
     IngestResponse,
     UploadResponse,
@@ -71,6 +72,75 @@ def list_user_documents(
         for d in raw.get("documents", [])
     ]
     return DocumentListResponse(documents=docs, count=len(docs))
+
+
+@router.get("/{doc_id}", response_model=DocumentResponse)
+def get_document(
+    doc_id: str,
+    user_id: Annotated[str | None, Header(alias="X-Agemem-User-ID")] = None,
+) -> DocumentResponse:
+    """
+    Retrieve the full markdown text of an ingested document by its doc_id.
+
+    Reads the `.md` file from the user's corpus directory, strips the YAML
+    frontmatter, and returns the markdown body along with document metadata.
+
+    This is the canonical way for external services (e.g., the tenant) to
+    retrieve extracted text after PDF ingestion — eliminating filesystem coupling.
+    """
+    validated_user_id = _validate_user_id(user_id)
+    user_corpus = _get_user_corpus(validated_user_id)
+
+    target_file = user_corpus / f"{doc_id}.md"
+    if not target_file.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Document '{doc_id}' not found in corpus for user '{validated_user_id}'.",
+        )
+
+    try:
+        raw = target_file.read_text(encoding="utf-8")
+    except IOError as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to read document '{doc_id}': {e}",
+        )
+
+    # Parse YAML frontmatter
+    title = doc_id.replace("_", " ").title()
+    doc_type = "unknown"
+    doc_date = ""
+    markdown_text = raw
+
+    if raw.startswith("---"):
+        parts = raw.split("---", 2)
+        if len(parts) >= 3:
+            import yaml as _yaml
+            try:
+                meta = _yaml.safe_load(parts[1]) or {}
+            except _yaml.YAMLError:
+                meta = {}
+
+            title = meta.get("doc_title", title)
+            doc_type = meta.get("doc_type", doc_type)
+            raw_date = meta.get("doc_date", "")
+            # Handle both string and date objects
+            from datetime import date as _date
+            if isinstance(raw_date, _date):
+                doc_date = raw_date.isoformat()
+            else:
+                doc_date = str(raw_date) if raw_date else ""
+
+            # Body text = everything after second "---"
+            markdown_text = parts[2].strip()
+
+    return DocumentResponse(
+        doc_id=doc_id,
+        title=title,
+        doc_type=doc_type,
+        doc_date=doc_date,
+        markdown_text=markdown_text,
+    )
 
 
 @router.post("/ingest")

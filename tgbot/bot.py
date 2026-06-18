@@ -31,7 +31,7 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
-from telegram import Update
+from telegram import BotCommand, Update
 from telegram.ext import (
     Application,
     ApplicationBuilder,
@@ -108,6 +108,31 @@ def _get_config():
     }
 
 
+# ── Command menu ─────────────────────────────────────────────────────────────
+
+# Bot commands shown in the Telegram "/" menu and menu button.
+# Mirrors the CommandHandlers registered in build_application().
+BOT_COMMANDS: list[BotCommand] = [
+    BotCommand("start", "Start the bot / welcome"),
+    BotCommand("help", "Show available commands"),
+    BotCommand("clear", "Clear short-term memory"),
+    BotCommand("forget", "Erase all long-term memories"),
+    BotCommand("memory", "List remembered facts"),
+    BotCommand("stats", "Show memory statistics"),
+    BotCommand("tools", "List available tools"),
+    BotCommand("ingest", "Ingest a document into your corpus"),
+]
+
+
+async def _register_commands(application: Application) -> None:
+    """post_init hook: publish the command menu to Telegram.
+
+    Runs after the bot initializes, so it covers both polling and webhook
+    modes without duplicating setup.
+    """
+    await application.bot.set_my_commands(BOT_COMMANDS)
+
+
 # ── Access control ────────────────────────────────────────────────────────────
 
 async def _block_unauthorized_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -128,8 +153,8 @@ def build_application():
     """Create and configure the PTB Application with all handlers."""
     config = _get_config()
 
-    # Build the application
-    builder = ApplicationBuilder().token(config["token"])
+    # Build the application and register the command menu on startup
+    builder = ApplicationBuilder().token(config["token"]).post_init(_register_commands)
     app = builder.build()
 
     # Create handlers wired to the AgeMem API
@@ -161,6 +186,7 @@ def build_application():
     app.add_handler(CommandHandler("memory", handlers.memory))
     app.add_handler(CommandHandler("stats", handlers.stats))
     app.add_handler(CommandHandler("tools", handlers.tools))
+    app.add_handler(CommandHandler("ingest", handlers.ingest_help))
 
     # ── Register message handlers ─────────────────────────────────────────
     # Photo handler — must be registered before text handler to avoid conflicts
@@ -168,6 +194,13 @@ def build_application():
         MessageHandler(
             filters.PHOTO & ~filters.COMMAND,
             handlers.handle_photo,
+        )
+    )
+    # Document handler — ingest .pdf/.docx/.md into the user's corpus
+    app.add_handler(
+        MessageHandler(
+            filters.Document.ALL & ~filters.COMMAND,
+            handlers.handle_document,
         )
     )
     # Text handler — all text messages that aren't commands

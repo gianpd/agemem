@@ -133,7 +133,8 @@ class Handlers:
             "/forget — Wipe all memories\n"
             "/memory — List long-term memories\n"
             "/stats — Show memory stats\n"
-            "/tools — List available tools",
+            "/tools — List available tools\n"
+            "/ingest — Add a document to your corpus",
             parse_mode="Markdown",
         )
 
@@ -147,7 +148,8 @@ class Handlers:
             "/forget — Wipe all long-term memories\n"
             "/memory — Show remembered facts (first 5)\n"
             "/stats — Memory usage statistics\n"
-            "/tools — List available tools\n\n"
+            "/tools — List available tools\n"
+            "/ingest — Ingest a document (.pdf/.docx/.md) into your corpus\n\n"
             "Just send a message to chat. I'll stream responses live!",
             parse_mode="Markdown",
         )
@@ -276,6 +278,25 @@ class Handlers:
         for chunk in split_long_message(msg):
             await Handlers._safe_markdown_reply(update, chunk)
 
+    async def ingest_help(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handle /ingest — show how to ingest a document into your corpus.
+
+        If a document is attached to the command (caption = /ingest), it is
+        ingested directly; otherwise usage instructions are shown.
+        """
+        if update.message and update.message.document:
+            await self.handle_document(update, context)
+            return
+
+        await update.message.reply_text(
+            "📥 **Ingest a document**\n\n"
+            "Send me a file and I'll add it to your private corpus so I can "
+            "search and read it in future conversations.\n\n"
+            "**Supported types:** `.pdf`, `.docx`, `.md`\n\n"
+            "Just attach the file (you can use `/ingest` as the caption).",
+            parse_mode="Markdown",
+        )
+
     # ── Message Handlers ──────────────────────────────────────────────────
 
     async def handle_text(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -356,6 +377,81 @@ class Handlers:
                     )
             else:
                 await self._handle_photo_sync(update, chat_id, uid, caption, img_b64)
+        finally:
+            if self._typing:
+                self._typing.stop(chat_id)
+
+    async def handle_document(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handle incoming documents — ingest them into the user's corpus."""
+        if not update.message or not update.message.document:
+            return
+
+        chat_id = update.effective_chat.id
+        uid = tg_user_id(chat_id)
+        document = update.message.document
+        filename = document.file_name or "document"
+        suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+
+        if suffix not in ("md", "pdf", "docx"):
+            await update.message.reply_text(
+                "⚠️ Unsupported file type. I can only ingest `.pdf`, `.docx`, or `.md` files."
+            )
+            return
+
+        if self._typing:
+            self._typing.start(chat_id)
+        status_msg = await update.message.reply_text(
+            f"📥 Ingesting `{Handlers._escape_md(filename)}`...", parse_mode="Markdown"
+        )
+
+        try:
+            # Download the document bytes from Telegram
+            try:
+                tg_file = await context.bot.get_file(document.file_id)
+                raw = await tg_file.download_as_bytearray()
+            except Exception as exc:
+                await Handlers._safe_markdown_edit(
+                    status_msg, f"⚠️ Failed to download file: {exc}"
+                )
+                return
+
+            # Upload to the user-scoped corpus endpoint
+            try:
+                client = await self._get_client()
+                resp = await client.post(
+                    f"{self._api_base}/chat/corpus/upload",
+                    headers={"X-Agemem-User-ID": uid},
+                    files={
+                        "file": (filename, bytes(raw), document.mime_type or "application/octet-stream")
+                    },
+                    timeout=600.0,  # large PDFs can take a while to ingest
+                )
+            except Exception:
+                await Handlers._safe_markdown_edit(
+                    status_msg, "⚠️ Could not reach the AgeMem server."
+                )
+                return
+
+            if resp.status_code != 200:
+                detail = ""
+                try:
+                    detail = resp.json().get("detail", "")
+                except Exception:
+                    detail = resp.text[:300] if resp.text else ""
+                msg = f"⚠️ Could not ingest `{Handlers._escape_md(filename)}`."
+                if detail:
+                    msg += f"\n\n{Handlers._escape_md(detail[:500])}"
+                await Handlers._safe_markdown_edit(status_msg, msg)
+                return
+
+            data = resp.json()
+            doc_id = data.get("doc_id") or "unknown"
+            await Handlers._safe_markdown_edit(
+                status_msg,
+                f"✅ Ingested `{Handlers._escape_md(filename)}`\n"
+                f"doc\\_id: `{Handlers._escape_md(doc_id)}`\n\n"
+                "You can now ask me about this document.",
+            )
         finally:
             if self._typing:
                 self._typing.stop(chat_id)
@@ -444,8 +540,18 @@ class Handlers:
                 elif etype == "tool_result":
                     tool_name = self._safe_get(edata, "name", "tool")
                     tool_success = self._safe_get(edata, "success", True)
-                    icon = "✅" if tool_success else "❌"
-                    new_text = f"{icon} {tool_name} completed.\n\n{accumulated[:3800]}"
+                    if tool_name == "web_search" and not tool_success:
+                        # UWOT search service unreachable / disabled: tell the user
+                        # explicitly instead of the generic ❌ that hides the cause.
+                        # The agent still has the error in its context and will answer
+                        # from memory.
+                        new_text = (
+                            "⚠️ Web search unavailable — the search service may not "
+                            "be running.\nI'll answer from memory instead."
+                        )
+                    else:
+                        icon = "✅" if tool_success else "❌"
+                        new_text = f"{icon} {tool_name} completed.\n\n{accumulated[:3800]}"
                     if last_status_text != new_text:
                         await status_msg.edit_text(new_text)
                         last_status_text = new_text

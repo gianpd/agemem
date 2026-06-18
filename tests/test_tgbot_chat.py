@@ -1062,6 +1062,91 @@ class TestProcessSSEEvents(unittest.IsolatedAsyncioTestCase):
         # Should return the response even though no tokens were streamed
         self.assertEqual(result, "Short reply")
 
+    async def test_web_search_failure_surfaces_user_notice(self):
+        """When a web_search tool_result arrives with success=False (UWOT down),
+        the status message must tell the user web search is unavailable —
+        not the generic '❌ web_search completed' that hides the cause."""
+        from tgbot.handlers import Handlers
+
+        handlers = Handlers(streaming_enabled=True)
+        handlers._typing = None
+        mock_status = AsyncMock()
+
+        stream_body = _sse_stream_text(
+            {"type": "tool_start", "data": {"name": "web_search"}},
+            {"type": "tool_result", "data": {"name": "web_search", "success": False}},
+            {"type": "done", "data": {"response": "I answered from memory.", "turn": 1}},
+        )
+
+        with patch("httpx.AsyncClient") as mock_client_cls:
+            mock_client = MagicMock()
+            mock_client.aclose = AsyncMock()
+            ctx = MagicMock()
+            resp = _fake_http_stream_response(200, [stream_body])
+            ctx.__aenter__ = AsyncMock(return_value=resp)
+            ctx.__aexit__ = AsyncMock(return_value=None)
+            mock_client.stream = MagicMock(return_value=ctx)
+            mock_client_cls.return_value = mock_client
+
+            from tgbot.streaming import SSEClient
+            async with SSEClient() as sse:
+                await handlers._process_sse_events(
+                    sse, mock_status, "search the web", "tg_test", "Thinking..."
+                )
+
+        all_edits = [
+            c.args[0] if c.args else ""
+            for c in mock_status.edit_text.call_args_list
+        ]
+        # The user must see a clear web-search-unavailable notice, not a bare ❌
+        self.assertTrue(
+            any("web search" in e.lower() and "unavail" in e.lower() for e in all_edits),
+            f"Expected a 'web search unavailable' notice, got edits: {all_edits}",
+        )
+        self.assertFalse(
+            any(e.startswith("❌ web_search completed") for e in all_edits),
+            "Should not show the generic '❌ web_search completed' for a UWOT failure",
+        )
+
+    async def test_other_tool_failure_keeps_generic_icon(self):
+        """Non-web_search tool failures keep the existing generic ❌ behaviour
+        (regression guard: only web_search is special-cased)."""
+        from tgbot.handlers import Handlers
+
+        handlers = Handlers(streaming_enabled=True)
+        handlers._typing = None
+        mock_status = AsyncMock()
+
+        stream_body = _sse_stream_text(
+            {"type": "tool_result", "data": {"name": "grep_corpus", "success": False}},
+            {"type": "done", "data": {"response": "done", "turn": 1}},
+        )
+
+        with patch("httpx.AsyncClient") as mock_client_cls:
+            mock_client = MagicMock()
+            mock_client.aclose = AsyncMock()
+            ctx = MagicMock()
+            resp = _fake_http_stream_response(200, [stream_body])
+            ctx.__aenter__ = AsyncMock(return_value=resp)
+            ctx.__aexit__ = AsyncMock(return_value=None)
+            mock_client.stream = MagicMock(return_value=ctx)
+            mock_client_cls.return_value = mock_client
+
+            from tgbot.streaming import SSEClient
+            async with SSEClient() as sse:
+                await handlers._process_sse_events(
+                    sse, mock_status, "hi", "tg_test", "Thinking..."
+                )
+
+        all_edits = [
+            c.args[0] if c.args else ""
+            for c in mock_status.edit_text.call_args_list
+        ]
+        self.assertTrue(
+            any(e.startswith("❌ grep_corpus completed") for e in all_edits),
+            f"Generic ❌ behaviour expected for grep_corpus, got: {all_edits}",
+        )
+
     async def test_T30_commit_response_short(self):
         """T30: Short response (≤4090) is edited into the status message."""
         from tgbot.handlers import Handlers

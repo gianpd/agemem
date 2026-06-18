@@ -39,7 +39,7 @@ CORPUS = Path("corpus")
 # This is separate from the main model which can be local llama.cpp.
 LEARNING_SCORER_BASE_URL = os.getenv("LEARNING_SCORER_BASE_URL", "https://openrouter.ai/api")
 LEARNING_SCORER_API_KEY = os.getenv("LEARNING_SCORER_API_KEY", os.getenv("OPENROUTER_API_KEY", ""))
-LEARNING_SCORER_MODEL = os.getenv("LEARNING_SCORER_MODEL", "google/gemini-3-flash-preview")
+LEARNING_SCORER_MODEL = os.getenv("LEARNING_SCORER_MODEL", "google/gemini-3.1-flash-lite")
 LEARNING_SCORER_ENABLED = os.getenv("LEARNING_SCORER_ENABLED", "true").lower() == "true"
 
 # ─────────────────────────────────────────────────────────────
@@ -203,7 +203,7 @@ class AgememConfig:
     """Unused in inference-only; kept for future async extension."""
 
     # ── Learning Scorer (External API) ────────────────────────────────────────
-    LEARNING_SCORER_MODEL: str = "google/gemini-3-flash-preview"
+    LEARNING_SCORER_MODEL: str = "google/gemini-3.1-flash-lite"
     """Model used for learning score calculation and context summarization.
 
     Uses a different model than the main agent to reduce cost and leverage
@@ -230,13 +230,13 @@ class AgememConfig:
     """If agent self-reports >= this score, skip the N-turn cadence and act now."""
 
     # ── Memory agent ──────────────────────────────────────────────────────────
-    MEMORY_AGENT_MODEL: str = "google/gemini-3-flash-preview"
+    MEMORY_AGENT_MODEL: str = "google/gemini-3.1-flash-lite"
     """Model used by the dedicated MemoryAgent.  Can differ from main model."""
 
     MEMORY_AGENT_MAX_TOKENS: int = 1024
 
     # ── LLM client defaults ───────────────────────────────────────────────────
-    DEFAULT_MODEL: str = "google/gemini-3-flash-preview"
+    DEFAULT_MODEL: str = "google/gemini-3.1-flash-lite"
     DEFAULT_MAX_TOKENS: int = 12479
     DEFAULT_TEMPERATURE: float = 0.2
 

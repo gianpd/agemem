@@ -46,7 +46,7 @@ class LLMSection:
 class LearningScorerSection:
     enabled: bool = True
     base_url: str = "https://openrouter.ai/api"
-    model: str = "google/gemini-3-flash-preview"
+    model: str = "google/gemini-3.1-flash-lite"
     api_key: Optional[str] = None
     max_tokens: int = 1024
     temperature: float = 0.1
@@ -202,7 +202,7 @@ def _parse_learning_scorer(raw: dict[str, Any]) -> LearningScorerSection:
     return LearningScorerSection(
         enabled=_resolve_bool(s.get("enabled"), "LEARNING_SCORER_ENABLED", True),
         base_url=_resolve_str(s.get("base_url"), "LEARNING_SCORER_BASE_URL", "https://openrouter.ai/api"),
-        model=_resolve_str(s.get("model"), "LEARNING_SCORER_MODEL", "google/gemini-3-flash-preview"),
+        model=_resolve_str(s.get("model"), "LEARNING_SCORER_MODEL", "google/gemini-3.1-flash-lite"),
         api_key=(
             _resolve_optional_str(s.get("api_key"), "LEARNING_SCORER_API_KEY")
             or os.getenv("OPENROUTER_API_KEY")

@@ -5,6 +5,7 @@ __pycache__/
 __pytest__
 .venv/
 .claude
+node_modules/
 
 *.json
 *.jsonr

@@ -11,12 +11,15 @@ held in an in-memory registry with LRU eviction.
 from __future__ import annotations
 
 import asyncio
+import os
+import re
+import tempfile
 import threading
 from collections import OrderedDict
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 
 from api.v1.schemas import (
     ChatRequest,
@@ -35,6 +38,7 @@ from api.v1.schemas import (
     LTMSearchResult,
 )
 from core.factory import OrchestratorFactory
+from tools.corpus import ingest_document_to_corpus
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -263,3 +267,91 @@ def chat_tools(
             for t in tools
         ]
     )
+
+
+# ── Corpus ingest (user-scoped) ─────────────────────────────────────────────
+
+
+_ALLOWED_INGEST_SUFFIXES = (".md", ".pdf", ".docx")
+
+
+def _validate_user_id(value: str) -> str:
+    """Validate X-Agemem-User-ID for path derivation.
+
+    The user_id is used to derive a filesystem path (corpus/users/{user_id}),
+    so it must be non-empty and contain only safe characters. Mirrors the
+    validation in api/v1/tenant_chat.py:_validate_id.
+    """
+    if not value:
+        raise HTTPException(status_code=401, detail="X-Agemem-User-ID header is required")
+    if len(value) > 64:
+        raise HTTPException(status_code=400, detail="X-Agemem-User-ID must be at most 64 characters")
+    if not all(c.isalnum() or c in "-_" for c in value):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid X-Agemem-User-ID format. Use alphanumeric, dash, or underscore only.",
+        )
+    return value
+
+
+@router.post("/corpus/upload")
+async def chat_corpus_upload(
+    user_id: Annotated[str | None, Header(alias="X-Agemem-User-ID")] = None,
+    file: UploadFile = File(...),
+    doc_type: str = "document",
+    labels: str = "generic",
+) -> dict:
+    """Upload a document to the user's isolated corpus.
+
+    Writes to ``corpus/users/{user_id}/`` to match the Orchestrator's per-user
+    corpus derivation. Supports .md, .pdf, and .docx (delegated to the ingest
+    pipeline). Mirrors ``/tenant/chat/corpus/upload`` for the user-isolation model.
+    """
+    validated_user = _validate_user_id(user_id)
+
+    filename = file.filename or "unknown"
+    suffix = Path(filename).suffix.lower()
+    if suffix not in _ALLOWED_INGEST_SUFFIXES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported file type '{suffix}'. Only .md, .pdf, and .docx files are supported.",
+        )
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
+        try:
+            content = await file.read()
+            tmp_file.write(content)
+            tmp_file.flush()
+            tmp_path = tmp_file.name
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to save uploaded file: {e}")
+
+    corpus_dir = Path(f"corpus/users/{validated_user}")
+
+    try:
+        result = ingest_document_to_corpus(
+            path=tmp_path,
+            target_corpus=corpus_dir,
+            doc_type=doc_type,
+            labels=labels,
+            original_filename=filename,
+        )
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+
+    if result.startswith("Error"):
+        raise HTTPException(status_code=500, detail=result)
+
+    doc_id_match = re.search(r"doc_id\s*[:=]\s*(\S+)", result)
+    doc_id = doc_id_match.group(1) if doc_id_match else None
+
+    return {
+        "success": True,
+        "doc_id": doc_id,
+        "filename": filename,
+        "user_id": validated_user,
+        "message": result,
+    }

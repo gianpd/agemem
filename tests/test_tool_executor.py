@@ -58,6 +58,30 @@ class TestToolExecutor:
         result = ToolResult(output="[TOOL ERROR] something failed")
         assert not result.success
 
+    def test_tool_result_detects_web_search_failure_prefixes(self):
+        """web_search returns its own markers when UWOT is unreachable or disabled.
+
+        These must also flag success=False so the pipeline (trace, bot, LLM)
+        treats a failed web search as a failure, not a silent success.
+        """
+        unreachable = ToolResult(
+            output="[WEB SEARCH ERROR] Cannot connect to uWOT Search Service at http://localhost:8001"
+        )
+        assert not unreachable.success
+
+        disabled = ToolResult(output="[WEB SEARCH DISABLED] Set UWOT_SEARCH_ENABLED=true ...")
+        assert not disabled.success
+
+    def test_tool_result_success_for_genuine_web_search_output(self):
+        """Successful web_search output must NOT be misflagged as a failure."""
+        with_results = ToolResult(
+            output="[WEB SEARCH RESULTS for 'cats' — 3 result(s)]\n1. ..."
+        )
+        assert with_results.success
+
+        no_results = ToolResult(output="[WEB SEARCH] No results found for: 'cats'")
+        assert no_results.success
+
     def test_tool_result_default_success(self):
         """ToolResult.success is True by default."""
         result = ToolResult(output="normal output")

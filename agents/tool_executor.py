@@ -36,7 +36,11 @@ class ToolResult:
     stm_injection_data: Optional[list] = None
 
     def __post_init__(self):
-        if self.output.startswith("[TOOL ERROR]"):
+        # web_search returns its own markers when the UWOT search service is
+        # unreachable or disabled. Without recognising them, a failed web search
+        # is misreported as success=True and the failure stays buried in the
+        # tool output (the bot would show a misleading ✅). See tools/web_tools.py.
+        if self.output.startswith(("[TOOL ERROR]", "[WEB SEARCH ERROR]", "[WEB SEARCH DISABLED]")):
             self.success = False
 
 

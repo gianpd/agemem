@@ -166,6 +166,16 @@ class DocumentInfo(BaseModel):
     date: str = ""
 
 
+class DocumentResponse(BaseModel):
+    """Full document content returned by GET /api/v1/documents/{doc_id}."""
+
+    doc_id: str = Field(description="Document identifier")
+    title: str = Field(description="Document title (from frontmatter or filename)")
+    doc_type: str = Field(description="Document type/category")
+    doc_date: str = Field(default="", description="Document date (ISO format)")
+    markdown_text: str = Field(description="Full markdown body (YAML frontmatter stripped)")
+
+
 class DocumentListResponse(BaseModel):
     """Response body for the document listing endpoint."""
 
