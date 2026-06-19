@@ -3,89 +3,99 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AgeMem — Enterprise LLM Memory Management</title>
+    <title>AgeMem — Memory Layer for AI Agents. Local-first, self-managing, zero infrastructure.</title>
+    <meta name="description" content="Give your LLM agent persistent memory without the cloud. AgeMem runs on an 8GB GPU, uses SQLite-vec, and needs zero external infrastructure. Open-source. ArXiv-backed.">
+    <meta name="keywords" content="AI agent memory, LLM memory management, self-hosted agent memory, context window management, local LLM memory, RAG alternative, agent memory framework, sqlite-vec, Ollama agent memory, privacy-first AI memory">
+    <meta property="og:title" content="AgeMem — Memory Layer for AI Agents">
+    <meta property="og:description" content="500 curated memories outperform 10,000 RAG chunks. Local-first. Zero infrastructure. Runs on an 8GB GPU.">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="AgeMem — Memory Layer for AI Agents">
+    <meta name="twitter:description" content="500 curated memories outperform 10,000 RAG chunks. Local-first. Zero infrastructure. Open-source.">
 
-    <!-- Refined Typography: Caslon-esque serif + clean sans -->
+    <!-- Typography: Character-driven display + precision sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Satoshi:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
     <style>
         /* ============================================
-           AGELEM LANDING PAGE — EDITORIAL PREMIUM
-           Refined dark theme with warm amber accents
+           AGELEM LANDING — REBUILT
+           Industrial-grade. Developer-first. Zero hype.
            ============================================ */
 
         :root {
-            --bg-deep: #0a0b0d;
-            --bg-base: #12141a;
-            --bg-card: #1a1d26;
-            --bg-elevated: #22262f;
+            --bg-deep: #08090c;
+            --bg-base: #0e1015;
+            --bg-card: #151821;
+            --bg-elevated: #1c2030;
+            --bg-code: #111318;
 
-            --text-primary: #f4f4f6;
-            --text-secondary: #9a9ba3;
-            --text-muted: #6a6b73;
+            --text-primary: #e8eaed;
+            --text-secondary: #8b8f9a;
+            --text-muted: #555966;
+            --text-code: #c9d1d9;
 
-            --accent: #d4a84b;
-            --accent-light: #e8c072;
-            --accent-glow: rgba(212, 168, 75, 0.15);
+            --accent: #3dd68c;
+            --accent-dim: #2aad6f;
+            --accent-glow: rgba(61, 214, 140, 0.08);
+            --accent-glow-strong: rgba(61, 214, 140, 0.15);
 
-            --border: rgba(255, 255, 255, 0.08);
-            --border-strong: rgba(255, 255, 255, 0.12);
+            --orange: #e8915a;
+            --orange-glow: rgba(232, 145, 90, 0.1);
 
-            --font-serif: 'Libre Baskerville', Georgia, serif;
-            --font-sans: 'Satoshi', -apple-system, sans-serif;
+            --red: #e85a5a;
+            --red-dim: rgba(232, 90, 90, 0.12);
 
-            --transition-smooth: cubic-bezier(0.4, 0, 0.2, 1);
-            --transition-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+            --border: rgba(255, 255, 255, 0.06);
+            --border-strong: rgba(255, 255, 255, 0.10);
+
+            --font-display: 'Instrument Serif', Georgia, serif;
+            --font-body: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+            --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+            --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        html {
-            scroll-behavior: smooth;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
 
         body {
-            font-family: var(--font-sans);
+            font-family: var(--font-body);
             background: var(--bg-deep);
             color: var(--text-primary);
-            line-height: 1.6;
+            line-height: 1.65;
             overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
         }
 
         /* ============================================
-           BACKGROUND ATMOSPHERE
-           Subtle gradient mesh + noise texture
+           BACKGROUND — Subtle grid pattern + glow
            ============================================ */
 
-        .bg-atmosphere {
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+
+        .bg-glow {
             position: fixed;
             inset: 0;
             z-index: -1;
             background:
-                radial-gradient(ellipse 80% 50% at 20% 20%, rgba(212, 168, 75, 0.08) 0%, transparent 50%),
-                radial-gradient(ellipse 60% 40% at 80% 80%, rgba(212, 168, 75, 0.05) 0%, transparent 50%),
-                radial-gradient(ellipse 100% 100% at 50% 0%, rgba(26, 29, 38, 0.8) 0%, transparent 70%),
-                var(--bg-deep);
-        }
-
-        .noise-overlay {
-            position: fixed;
-            inset: 0;
-            z-index: -1;
-            opacity: 0.03;
-            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+                radial-gradient(ellipse 60% 40% at 30% 10%, var(--accent-glow) 0%, transparent 60%),
+                radial-gradient(ellipse 50% 30% at 75% 85%, var(--orange-glow) 0%, transparent 50%);
             pointer-events: none;
         }
 
         /* ============================================
-           NAVIGATION
-           Minimal, confident, no clutter
+           NAVIGATION — Functional, not decorative
            ============================================ */
 
         nav {
@@ -94,192 +104,229 @@
             left: 0;
             right: 0;
             z-index: 100;
-            padding: 1.5rem 3rem;
+            padding: 0 2rem;
+            height: 60px;
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            background: rgba(10, 11, 13, 0.8);
-            backdrop-filter: blur(20px);
+            justify-content: space-between;
+            background: rgba(8, 9, 12, 0.85);
+            backdrop-filter: blur(16px) saturate(1.2);
             border-bottom: 1px solid var(--border);
         }
 
-        .logo {
-            font-family: var(--font-serif);
-            font-size: 1.5rem;
-            font-weight: 400;
-            letter-spacing: -0.02em;
-            color: var(--text-primary);
+        .nav-brand {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            text-decoration: none;
         }
 
-        .logo span {
-            color: var(--accent);
+        .nav-brand-icon {
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .nav-brand-icon img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .nav-brand-text {
+            font-family: var(--font-display);
+            font-size: 1.3rem;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
         }
 
         .nav-links {
             display: flex;
-            gap: 2.5rem;
+            gap: 2rem;
             list-style: none;
+            align-items: center;
         }
 
         .nav-links a {
-            font-size: 0.9rem;
+            font-size: 0.85rem;
             font-weight: 500;
             color: var(--text-secondary);
             text-decoration: none;
-            transition: color 0.3s var(--transition-smooth);
-            position: relative;
+            transition: color 0.2s ease;
         }
 
-        .nav-links a::after {
-            content: '';
-            position: absolute;
-            bottom: -4px;
-            left: 0;
-            width: 0;
-            height: 1px;
-            background: var(--accent);
-            transition: width 0.3s var(--transition-smooth);
-        }
+        .nav-links a:hover { color: var(--text-primary); }
 
-        .nav-links a:hover {
-            color: var(--text-primary);
-        }
-
-        .nav-links a:hover::after {
-            width: 100%;
+        .nav-links .badge {
+            font-size: 0.65rem;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: var(--accent-glow-strong);
+            color: var(--accent);
+            margin-left: 4px;
+            vertical-align: middle;
+            letter-spacing: 0.03em;
         }
 
         .nav-cta {
-            padding: 0.75rem 1.5rem;
-            background: transparent;
-            border: 1px solid var(--accent);
-            color: var(--accent);
-            font-weight: 500;
-            font-size: 0.9rem;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.3s var(--transition-smooth);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
         }
 
-        .nav-cta:hover {
+        .btn-nav {
+            padding: 0.45rem 1rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            font-family: var(--font-body);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }
+
+        .btn-nav-outline {
+            background: transparent;
+            border: 1px solid var(--border-strong);
+            color: var(--text-secondary);
+        }
+
+        .btn-nav-outline:hover {
+            border-color: var(--text-muted);
+            color: var(--text-primary);
+        }
+
+        .btn-nav-primary {
             background: var(--accent);
+            border: 1px solid var(--accent);
             color: var(--bg-deep);
         }
 
+        .btn-nav-primary:hover {
+            background: var(--accent-dim);
+            border-color: var(--accent-dim);
+        }
+
         /* ============================================
-           HERO SECTION
-           Editorial magazine headline approach
+           HERO — Pain-point driven, developer-first
            ============================================ */
 
         .hero {
             min-height: 100vh;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 8rem 3rem 4rem;
+            padding: 7rem 2rem 4rem;
+            text-align: center;
             position: relative;
         }
 
-        .hero-content {
-            max-width: 900px;
-            text-align: center;
-        }
-
-        .hero-tagline {
-            font-family: var(--font-sans);
-            font-size: 0.85rem;
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.4rem 1rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 100px;
+            font-size: 0.8rem;
             font-weight: 500;
-            color: var(--accent);
-            letter-spacing: 0.15em;
-            text-transform: uppercase;
-            margin-bottom: 2rem;
-            opacity: 0;
-            animation: fadeUp 0.8s var(--transition-smooth) 0.2s forwards;
-        }
-
-        .hero-headline {
-            font-family: var(--font-serif);
-            font-size: clamp(2.5rem, 5vw, 4.5rem);
-            font-weight: 400;
-            line-height: 1.1;
-            letter-spacing: -0.03em;
-            margin-bottom: 2rem;
-            opacity: 0;
-            animation: fadeUp 0.8s var(--transition-smooth) 0.4s forwards;
-        }
-
-        .hero-headline .highlight {
-            color: var(--accent);
-            font-style: italic;
-        }
-
-        .hero-thesis {
-            font-family: var(--font-sans);
-            font-size: 1.25rem;
-            font-weight: 300;
             color: var(--text-secondary);
-            max-width: 600px;
-            margin: 0 auto 3rem;
+            margin-bottom: 2rem;
+            opacity: 0;
+            animation: fadeIn 0.6s var(--ease-out) 0.1s forwards;
+        }
+
+        .hero-badge .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .hero h1 {
+            font-family: var(--font-display);
+            font-size: clamp(2.8rem, 6vw, 5rem);
+            font-weight: 400;
+            line-height: 1.05;
+            letter-spacing: -0.03em;
+            max-width: 850px;
+            margin-bottom: 1.5rem;
+            opacity: 0;
+            animation: fadeIn 0.7s var(--ease-out) 0.2s forwards;
+        }
+
+        .hero h1 em {
+            font-style: italic;
+            color: var(--accent);
+        }
+
+        .hero-sub {
+            font-size: 1.15rem;
+            font-weight: 400;
+            color: var(--text-secondary);
+            max-width: 580px;
+            margin: 0 auto 2.5rem;
             line-height: 1.7;
             opacity: 0;
-            animation: fadeUp 0.8s var(--transition-smooth) 0.6s forwards;
+            animation: fadeIn 0.7s var(--ease-out) 0.35s forwards;
         }
 
-        .hero-thesis strong {
+        .hero-sub strong {
             color: var(--text-primary);
-            font-weight: 500;
+            font-weight: 600;
         }
 
         .hero-actions {
             display: flex;
-            gap: 1rem;
+            gap: 0.75rem;
+            align-items: center;
+            flex-wrap: wrap;
             justify-content: center;
             opacity: 0;
-            animation: fadeUp 0.8s var(--transition-smooth) 0.8s forwards;
+            animation: fadeIn 0.7s var(--ease-out) 0.5s forwards;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.85rem 1.75rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            font-family: var(--font-body);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            text-decoration: none;
+            border: none;
         }
 
         .btn-primary {
-            padding: 1rem 2.5rem;
             background: var(--accent);
             color: var(--bg-deep);
-            font-weight: 600;
-            font-size: 1rem;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.3s var(--transition-smooth);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .btn-primary::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(135deg, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%);
-            transform: translateX(-100%);
-            transition: transform 0.5s var(--transition-smooth);
-        }
-
-        .btn-primary:hover::before {
-            transform: translateX(100%);
         }
 
         .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 30px rgba(212, 168, 75, 0.3);
+            background: #4de89a;
+            transform: translateY(-1px);
+            box-shadow: 0 8px 24px rgba(61, 214, 140, 0.25);
         }
 
         .btn-secondary {
-            padding: 1rem 2.5rem;
-            background: transparent;
+            background: var(--bg-card);
             color: var(--text-primary);
-            font-weight: 500;
-            font-size: 1rem;
             border: 1px solid var(--border-strong);
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.3s var(--transition-smooth);
         }
 
         .btn-secondary:hover {
@@ -287,388 +334,546 @@
             border-color: var(--text-muted);
         }
 
+        .btn svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        .hero-terminal {
+            margin-top: 3rem;
+            max-width: 680px;
+            width: 100%;
+            opacity: 0;
+            animation: fadeIn 0.7s var(--ease-out) 0.65s forwards;
+        }
+
+        .terminal {
+            background: var(--bg-code);
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .terminal-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0.75rem 1rem;
+            background: rgba(255,255,255,0.02);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .terminal-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            opacity: 0.5;
+        }
+
+        .terminal-dot:first-child { background: #e85a5a; opacity: 0.7; }
+        .terminal-dot:nth-child(2) { background: #e8c75a; opacity: 0.7; }
+        .terminal-dot:nth-child(3) { background: #5ae87a; opacity: 0.7; }
+
+        .terminal-title {
+            margin-left: 0.75rem;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+
+        .terminal-body {
+            padding: 1.25rem 1.5rem;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            line-height: 1.8;
+            color: var(--text-code);
+        }
+
+        .terminal-body .comment { color: var(--text-muted); }
+        .terminal-body .keyword { color: var(--orange); }
+        .terminal-body .string { color: var(--accent); }
+        .terminal-body .output { color: var(--text-secondary); }
+        .terminal-body .prompt { color: var(--accent); user-select: none; }
+
         /* ============================================
-           VALUE PROPOSITIONS
-           Editorial column layout with asymmetric grid
+           SECTION LAYOUT
            ============================================ */
 
         .section {
-            padding: 8rem 3rem;
+            padding: 7rem 2rem;
         }
 
-        .section-header {
-            max-width: 600px;
-            margin-bottom: 5rem;
+        .section-inner {
+            max-width: 1100px;
+            margin: 0 auto;
         }
 
         .section-label {
-            font-family: var(--font-sans);
-            font-size: 0.8rem;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
             font-weight: 500;
             color: var(--accent);
-            letter-spacing: 0.1em;
+            letter-spacing: 0.12em;
             text-transform: uppercase;
             margin-bottom: 1rem;
         }
 
         .section-title {
-            font-family: var(--font-serif);
-            font-size: clamp(2rem, 4vw, 3rem);
+            font-family: var(--font-display);
+            font-size: clamp(2rem, 4vw, 3.2rem);
             font-weight: 400;
-            line-height: 1.2;
+            line-height: 1.15;
             letter-spacing: -0.02em;
-        }
-
-        .values-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 2rem;
-            max-width: 1200px;
-        }
-
-        .value-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 2.5rem;
-            position: relative;
-            transition: all 0.4s var(--transition-smooth);
-            overflow: hidden;
-        }
-
-        .value-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 2px;
-            background: linear-gradient(90deg, var(--accent), transparent);
-            opacity: 0;
-            transition: opacity 0.3s var(--transition-smooth);
-        }
-
-        .value-card:hover {
-            background: var(--bg-elevated);
-            transform: translateY(-4px);
-            border-color: var(--border-strong);
-        }
-
-        .value-card:hover::before {
-            opacity: 1;
-        }
-
-        .value-number {
-            font-family: var(--font-serif);
-            font-size: 3rem;
-            font-weight: 400;
-            color: var(--accent);
-            line-height: 1;
-            margin-bottom: 1.5rem;
-            opacity: 0.7;
-        }
-
-        .value-title {
-            font-family: var(--font-sans);
-            font-size: 1.25rem;
-            font-weight: 600;
-            color: var(--text-primary);
             margin-bottom: 1rem;
         }
 
-        .value-desc {
-            font-family: var(--font-sans);
+        .section-desc {
+            font-size: 1.05rem;
+            color: var(--text-secondary);
+            max-width: 600px;
+            line-height: 1.7;
+        }
+
+        .section-header {
+            margin-bottom: 4rem;
+        }
+
+        /* ============================================
+           PAIN POINTS — The problem section
+           ============================================ */
+
+        .pain-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.5rem;
+        }
+
+        .pain-card {
+            padding: 2rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .pain-card:hover {
+            border-color: var(--red);
+            background: rgba(232, 90, 90, 0.03);
+        }
+
+        .pain-icon {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--red-dim);
+            border-radius: 8px;
+            margin-bottom: 1.25rem;
+        }
+
+        .pain-icon svg {
+            width: 20px;
+            height: 20px;
+            stroke: var(--red);
+            fill: none;
+            stroke-width: 2;
+        }
+
+        .pain-title {
+            font-weight: 600;
             font-size: 1rem;
-            font-weight: 400;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .pain-desc {
+            font-size: 0.9rem;
             color: var(--text-secondary);
             line-height: 1.6;
         }
 
-        /* Featured card spans full row */
-        .value-card.featured {
-            grid-column: span 2;
-            background: linear-gradient(135deg, var(--bg-card) 0%, rgba(212, 168, 75, 0.05) 100%);
+        .pain-stat {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .pain-stat strong {
+            color: var(--orange);
         }
 
         /* ============================================
-           OUTCOMES SECTION
-           Before/after contrast without implementation
+           HOW IT WORKS — Technical, honest
            ============================================ */
 
-        .outcomes {
+        .arch-section {
             background: var(--bg-base);
             border-top: 1px solid var(--border);
             border-bottom: 1px solid var(--border);
         }
 
-        .outcomes-container {
-            max-width: 1200px;
+        .arch-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 4rem;
-            align-items: center;
+            align-items: start;
         }
 
-        .outcomes-left {
-            position: relative;
-        }
-
-        .outcomes-right {
+        .arch-layers {
             display: flex;
             flex-direction: column;
-            gap: 2rem;
-        }
-
-        .outcome-item {
-            display: flex;
             gap: 1.5rem;
-            padding: 1.5rem;
+        }
+
+        .arch-layer {
+            padding: 1.75rem;
             background: var(--bg-card);
-            border-radius: 6px;
             border: 1px solid var(--border);
-            transition: all 0.3s var(--transition-smooth);
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
         }
 
-        .outcome-item:hover {
-            background: var(--bg-elevated);
+        .arch-layer::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 3px;
+            height: 100%;
         }
 
-        .outcome-icon {
-            width: 48px;
-            height: 48px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: var(--accent-glow);
-            border-radius: 8px;
+        .arch-layer.l1::before { background: var(--accent); }
+        .arch-layer.l2::before { background: var(--orange); }
+        .arch-layer.l3::before { background: #7c6be8; }
+
+        .arch-layer-num {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.05em;
+        }
+
+        .arch-layer-title {
+            font-weight: 600;
+            font-size: 1.05rem;
+            margin-bottom: 0.4rem;
+        }
+
+        .arch-layer-desc {
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+
+        .arch-layer-cost {
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .arch-layer-cost span {
             color: var(--accent);
         }
 
-        .outcome-content {
-            flex: 1;
+        /* Thesis box */
+        .thesis-box {
+            padding: 2.5rem;
+            background: linear-gradient(135deg, rgba(61, 214, 140, 0.04) 0%, var(--bg-card) 100%);
+            border: 1px solid rgba(61, 214, 140, 0.12);
+            border-radius: 12px;
         }
 
-        .outcome-label {
-            font-family: var(--font-sans);
-            font-size: 0.85rem;
-            font-weight: 500;
-            color: var(--text-muted);
-            margin-bottom: 0.5rem;
-        }
-
-        .outcome-value {
-            font-family: var(--font-serif);
-            font-size: 1.5rem;
-            font-weight: 400;
-            color: var(--text-primary);
-        }
-
-        .comparison-box {
-            background: var(--bg-card);
-            border-radius: 8px;
-            padding: 3rem;
-            border: 1px solid var(--border);
-        }
-
-        .comparison-header {
-            font-family: var(--font-serif);
+        .thesis-quote {
+            font-family: var(--font-display);
             font-size: 1.75rem;
             font-weight: 400;
+            line-height: 1.3;
+            letter-spacing: -0.01em;
+            margin-bottom: 1.5rem;
             color: var(--text-primary);
-            margin-bottom: 2rem;
-            text-align: center;
         }
 
-        .comparison-row {
+        .thesis-quote em {
+            color: var(--accent);
+            font-style: italic;
+        }
+
+        .thesis-meta {
             display: flex;
-            justify-content: space-between;
-            padding: 1rem 0;
-            border-bottom: 1px solid var(--border);
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
         }
 
-        .comparison-row:last-child {
-            border-bottom: none;
-        }
-
-        .comparison-label {
-            font-size: 0.9rem;
+        .thesis-tag {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            padding: 0.3rem 0.75rem;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 4px;
             color: var(--text-secondary);
         }
 
-        .comparison-value {
-            font-weight: 600;
-            color: var(--text-primary);
+        .thesis-tag a {
+            color: var(--accent);
+            text-decoration: none;
         }
 
-        .comparison-value.accent {
-            color: var(--accent);
+        .thesis-tag a:hover {
+            text-decoration: underline;
         }
 
         /* ============================================
-           TRUST SECTION
-           Enterprise credentials without hype
+           COMPARISON — Honest, data-driven
            ============================================ */
 
-        .trust-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 2rem;
-            max-width: 1000px;
+        .comparison-table-wrap {
+            overflow-x: auto;
         }
 
-        .trust-item {
-            text-align: center;
-            padding: 2rem;
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
         }
 
-        .trust-icon {
-            width: 64px;
-            height: 64px;
-            margin: 0 auto 1.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: var(--bg-card);
-            border-radius: 12px;
-            border: 1px solid var(--border);
-        }
-
-        .trust-icon svg {
-            width: 32px;
-            height: 32px;
-            stroke: var(--accent);
-            fill: none;
-            stroke-width: 1.5;
-        }
-
-        .trust-title {
-            font-family: var(--font-sans);
-            font-size: 1rem;
+        .comparison-table th {
+            text-align: left;
+            padding: 1rem 1.25rem;
             font-weight: 600;
+            font-size: 0.8rem;
+            letter-spacing: 0.03em;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-strong);
+            white-space: nowrap;
+        }
+
+        .comparison-table th.highlight-col {
+            color: var(--accent);
+        }
+
+        .comparison-table td {
+            padding: 0.9rem 1.25rem;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-secondary);
+        }
+
+        .comparison-table td:first-child {
+            font-weight: 500;
             color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .comparison-table tr:hover td {
+            background: rgba(255,255,255,0.01);
+        }
+
+        .comparison-table .highlight-col {
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        .check { color: var(--accent); }
+        .cross { color: var(--red); opacity: 0.6; }
+        .partial { color: var(--orange); }
+
+        /* ============================================
+           WHO IT'S FOR — ICP section
+           ============================================ */
+
+        .icp-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.5rem;
+        }
+
+        .icp-card {
+            padding: 2rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .icp-card:hover {
+            border-color: var(--border-strong);
+            background: var(--bg-elevated);
+        }
+
+        .icp-emoji {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            display: block;
+        }
+
+        .icp-title {
+            font-weight: 600;
+            font-size: 1.05rem;
+            margin-bottom: 0.3rem;
+        }
+
+        .icp-subtitle {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            margin-bottom: 0.75rem;
+            letter-spacing: 0.02em;
+        }
+
+        .icp-desc {
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+
+        /* ============================================
+           PROOF / BENCHMARKS
+           ============================================ */
+
+        .proof-section {
+            background: var(--bg-base);
+            border-top: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .proof-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1.5rem;
+        }
+
+        .proof-card {
+            padding: 1.75rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .proof-value {
+            font-family: var(--font-display);
+            font-size: 2.5rem;
+            font-weight: 400;
+            color: var(--accent);
+            line-height: 1;
             margin-bottom: 0.5rem;
         }
 
-        .trust-desc {
+        .proof-unit {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-bottom: 0.75rem;
+        }
+
+        .proof-label {
             font-size: 0.85rem;
             color: var(--text-secondary);
         }
 
         /* ============================================
            CTA SECTION
-           Final conversion moment
            ============================================ */
 
         .cta-section {
-            background: linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-base) 100%);
             text-align: center;
-            padding: 10rem 3rem;
+            padding: 8rem 2rem;
         }
 
-        .cta-title {
-            font-family: var(--font-serif);
-            font-size: clamp(2rem, 4vw, 3.5rem);
+        .cta-section h2 {
+            font-family: var(--font-display);
+            font-size: clamp(2rem, 4vw, 3rem);
             font-weight: 400;
-            line-height: 1.2;
-            margin-bottom: 1.5rem;
+            line-height: 1.15;
+            margin-bottom: 1rem;
+        }
+
+        .cta-section h2 em {
+            color: var(--accent);
+            font-style: italic;
         }
 
         .cta-subtitle {
-            font-size: 1.1rem;
+            font-size: 1.05rem;
             color: var(--text-secondary);
             max-width: 500px;
-            margin: 0 auto 3rem;
+            margin: 0 auto 2rem;
         }
 
-        .cta-form {
+        .cta-actions {
             display: flex;
-            gap: 1rem;
-            max-width: 500px;
-            margin: 0 auto;
+            gap: 0.75rem;
+            justify-content: center;
+            flex-wrap: wrap;
         }
 
-        .cta-input {
-            flex: 1;
-            padding: 1rem 1.5rem;
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 4px;
-            font-size: 1rem;
-            color: var(--text-primary);
-            font-family: var(--font-sans);
-            outline: none;
-            transition: border-color 0.3s var(--transition-smooth);
-        }
-
-        .cta-input:focus {
-            border-color: var(--accent);
-        }
-
-        .cta-input::placeholder {
+        .cta-note {
+            margin-top: 1.25rem;
+            font-size: 0.78rem;
             color: var(--text-muted);
+            font-family: var(--font-mono);
         }
 
         /* ============================================
            FOOTER
-           Minimal, professional
            ============================================ */
 
         footer {
-            padding: 3rem;
+            padding: 2.5rem 2rem;
             border-top: 1px solid var(--border);
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
         }
 
         .footer-left {
-            font-size: 0.85rem;
+            font-size: 0.82rem;
             color: var(--text-muted);
         }
 
         .footer-links {
             display: flex;
-            gap: 2rem;
+            gap: 1.5rem;
             list-style: none;
         }
 
         .footer-links a {
-            font-size: 0.85rem;
+            font-size: 0.82rem;
             color: var(--text-secondary);
             text-decoration: none;
-            transition: color 0.3s;
+            transition: color 0.2s;
         }
 
-        .footer-links a:hover {
-            color: var(--text-primary);
-        }
+        .footer-links a:hover { color: var(--text-primary); }
 
         /* ============================================
            ANIMATIONS
-           Staggered reveals, smooth transitions
            ============================================ */
 
-        @keyframes fadeUp {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
-        .fade-in {
-            opacity: 0;
-            animation: fadeUp 0.6s var(--transition-smooth) forwards;
-        }
-
-        /* Scroll-triggered animations */
         .animate-on-scroll {
             opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.6s var(--transition-smooth);
+            transform: translateY(24px);
+            transition: all 0.5s var(--ease-out);
         }
 
         .animate-on-scroll.visible {
@@ -678,344 +883,433 @@
 
         /* ============================================
            RESPONSIVE
-           Mobile-first refinement
            ============================================ */
 
         @media (max-width: 900px) {
-            nav {
-                padding: 1rem 2rem;
-            }
+            nav { padding: 0 1.25rem; }
+            .nav-links { display: none; }
+            .hero { padding: 6rem 1.25rem 3rem; }
+            .section { padding: 4.5rem 1.25rem; }
 
-            .nav-links {
-                display: none;
-            }
+            .pain-grid { grid-template-columns: 1fr; }
+            .arch-grid { grid-template-columns: 1fr; gap: 2.5rem; }
+            .icp-grid { grid-template-columns: 1fr; }
+            .proof-grid { grid-template-columns: repeat(2, 1fr); }
 
-            .hero {
-                padding: 6rem 2rem 3rem;
-            }
+            .comparison-table { font-size: 0.8rem; }
+            .comparison-table th, .comparison-table td { padding: 0.7rem 0.75rem; }
 
-            .section {
-                padding: 5rem 2rem;
-            }
-
-            .values-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .value-card.featured {
-                grid-column: span 1;
-            }
-
-            .outcomes-container {
-                grid-template-columns: 1fr;
-            }
-
-            .trust-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .cta-form {
-                flex-direction: column;
-            }
-
-            footer {
-                flex-direction: column;
-                gap: 1.5rem;
-                text-align: center;
-            }
+            footer { flex-direction: column; text-align: center; }
         }
 
-        /* Decorative grain for premium feel */
-        .grain {
-            position: fixed;
-            inset: 0;
-            z-index: 9999;
-            pointer-events: none;
-            opacity: 0.02;
-            background: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23grain)'/%3E%3C/svg%3E");
+        @media (max-width: 500px) {
+            .hero-actions { flex-direction: column; width: 100%; }
+            .hero-actions .btn { width: 100%; justify-content: center; }
+            .proof-grid { grid-template-columns: 1fr; }
         }
     </style>
 </head>
 <body>
-    <!-- Background Atmosphere -->
-    <div class="bg-atmosphere"></div>
-    <div class="noise-overlay"></div>
-    <div class="grain"></div>
+    <div class="bg-grid"></div>
+    <div class="bg-glow"></div>
 
     <!-- Navigation -->
     <nav>
-        <div class="logo">Age<span>Mem</span></div>
+        <a href="#" class="nav-brand">
+            <div class="nav-brand-icon"><img src="logo.png" alt="AgeMem" /></div>
+            <span class="nav-brand-text">AgeMem</span>
+        </a>
         <ul class="nav-links">
-            <li><a href="#values">Why AgeMem</a></li>
-            <li><a href="#outcomes">Outcomes</a></li>
-            <li><a href="#trust">Enterprise</a></li>
-            <li><a href="#contact">Contact</a></li>
+            <li><a href="#problem">Problem</a></li>
+            <li><a href="#how-it-works">How it works</a></li>
+            <li><a href="#compare">Compare</a></li>
+            <li><a href="#who-for">Who it's for</a></li>
+            <li><a href="https://github.com/gianpd/agemem" target="_blank">GitHub <span class="badge">OSS</span></a></li>
         </ul>
-        <button class="nav-cta">Get Started</button>
+        <div class="nav-cta">
+            <a href="https://github.com/gianpd/agemem" target="_blank" class="btn-nav btn-nav-outline">Star on GitHub</a>
+            <a href="#get-started" class="btn-nav btn-nav-primary">Get Started</a>
+        </div>
     </nav>
 
-    <!-- Hero Section -->
+    <!-- ============================================
+         HERO — Lead with the pain, then the thesis
+         ============================================ -->
     <section class="hero">
-        <div class="hero-content">
-            <p class="hero-tagline">Enterprise LLM Memory Management</p>
-            <h1 class="hero-headline">
-                <span class="highlight">500 curated memories</span><br>
-                outperform 10,000 RAG chunks.
-            </h1>
-            <p class="hero-thesis">
-                AgeMem delivers <strong>better AI performance</strong> with smaller models by managing memory intelligently—not just dumping data. Privacy-first, self-managing, and production-ready from day one.
-            </p>
-            <div class="hero-actions">
-                <button class="btn-primary">Request Demo</button>
-                <button class="btn-secondary">See Documentation</button>
-            </div>
-        </div>
-    </section>
-
-    <!-- Value Propositions -->
-    <section class="section" id="values">
-        <div class="section-header">
-            <p class="section-label">Value Propositions</p>
-            <h2 class="section-title">What enterprises actually need from AI memory</h2>
+        <div class="hero-badge">
+            <span class="dot"></span>
+            Open-source · ArXiv-backed · Production-ready
         </div>
 
-        <div class="values-grid">
-            <div class="value-card featured animate-on-scroll">
-                <div class="value-number">01</div>
-                <h3 class="value-title">Privacy-First Architecture</h3>
-                <p class="value-desc">All memory stays within your infrastructure. No data leaves your environment. Full compliance with GDPR, SOC 2, and enterprise data governance policies—without sacrificing AI capability.</p>
-            </div>
+        <h1>
+            Your agent forgets<br>
+            everything. <em>Fix the memory,</em><br>
+            not the model.
+        </h1>
 
-            <div class="value-card animate-on-scroll">
-                <div class="value-number">02</div>
-                <h3 class="value-title">Cost Efficiency</h3>
-                <p class="value-desc">Run smarter models, not larger ones. Achieve enterprise-grade AI performance on smaller, cheaper infrastructure. Reduce inference costs by up to 70% while improving response quality.</p>
-            </div>
+        <p class="hero-sub">
+            AgeMem is a <strong>self-managing memory layer</strong> for LLM agents.
+            Runs locally on an 8GB GPU. Needs <strong>zero external infrastructure</strong> —
+            no Pinecone, no Redis, no cloud. Just SQLite.
+        </p>
 
-            <div class="value-card animate-on-scroll">
-                <div class="value-number">03</div>
-                <h3 class="value-title">Self-Managing Memory</h3>
-                <p class="value-desc">Three-layer intelligence: deterministic rules, LLM-driven decisions, and continuous learning. Memory curates itself—no manual tuning, no maintenance overhead, no drift.</p>
-            </div>
-
-            <div class="value-card animate-on-scroll">
-                <div class="value-number">04</div>
-                <h3 class="value-title">Production-Ready</h3>
-                <p class="value-desc">FastAPI REST API. Multi-tenant isolation. Proven architecture with 24 test suites. Deploy in hours, not months. Built for scale, tested for reliability.</p>
-            </div>
+        <div class="hero-actions">
+            <a href="#get-started" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                Quick Start
+            </a>
+            <a href="https://github.com/gianpd/agemem" target="_blank" class="btn btn-secondary">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                View Source
+            </a>
         </div>
-    </section>
 
-    <!-- Outcomes Section -->
-    <section class="section outcomes" id="outcomes">
-        <div class="outcomes-container">
-            <div class="outcomes-left animate-on-scroll">
-                <div class="comparison-box">
-                    <h3 class="comparison-header">The AgeMem Advantage</h3>
-                    <div class="comparison-row">
-                        <span class="comparison-label">Memory footprint</span>
-                        <span class="comparison-value accent">500 curated entries</span>
-                    </div>
-                    <div class="comparison-row">
-                        <span class="comparison-label">vs. traditional RAG</span>
-                        <span class="comparison-value">10,000+ chunks</span>
-                    </div>
-                    <div class="comparison-row">
-                        <span class="comparison-label">Model size needed</span>
-                        <span class="comparison-value accent">9B parameters</span>
-                    </div>
-                    <div class="comparison-row">
-                        <span class="comparison-label">vs. equivalent RAG</span>
-                        <span class="comparison-value">70B parameters</span>
-                    </div>
-                    <div class="comparison-row">
-                        <span class="comparison-label">Privacy compliance</span>
-                        <span class="comparison-value accent">Built-in</span>
-                    </div>
-                    <div class="comparison-row">
-                        <span class="comparison-label">Manual maintenance</span>
-                        <span class="comparison-value accent">Zero</span>
-                    </div>
+        <!-- Terminal showing the install + run experience -->
+        <div class="hero-terminal">
+            <div class="terminal">
+                <div class="terminal-bar">
+                    <div class="terminal-dot"></div>
+                    <div class="terminal-dot"></div>
+                    <div class="terminal-dot"></div>
+                    <span class="terminal-title">terminal</span>
                 </div>
-            </div>
-
-            <div class="outcomes-right">
-                <div class="outcome-item animate-on-scroll">
-                    <div class="outcome-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
-                        </svg>
-                    </div>
-                    <div class="outcome-content">
-                        <p class="outcome-label">Infrastructure Cost</p>
-                        <p class="outcome-value">Up to 70% reduction</p>
-                    </div>
-                </div>
-
-                <div class="outcome-item animate-on-scroll">
-                    <div class="outcome-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="10"/>
-                            <polyline points="12 6 12 12 16 14"/>
-                        </svg>
-                    </div>
-                    <div class="outcome-content">
-                        <p class="outcome-label">Time to Production</p>
-                        <p class="outcome-value">Hours, not months</p>
-                    </div>
-                </div>
-
-                <div class="outcome-item animate-on-scroll">
-                    <div class="outcome-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                        </svg>
-                    </div>
-                    <div class="outcome-content">
-                        <p class="outcome-label">Data Exposure</p>
-                        <p class="outcome-value">Zero external transfer</p>
-                    </div>
-                </div>
-
-                <div class="outcome-item animate-on-scroll">
-                    <div class="outcome-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                            <polyline points="22 4 12 14.01 9 11.01"/>
-                        </svg>
-                    </div>
-                    <div class="outcome-content">
-                        <p class="outcome-label">Memory Maintenance</p>
-                        <p class="outcome-value">Fully autonomous</p>
-                    </div>
+                <div class="terminal-body">
+                    <span class="comment"># Install and run — it's one command</span><br>
+                    <span class="prompt">$ </span>uv pip install -e ".[ingest]" && agemem<br><br>
+                    <span class="output">✓ STM loaded (0/9000 tokens)</span><br>
+                    <span class="output">✓ LTM store: 0 entries (sqlite-vec ready)</span><br>
+                    <span class="output">✓ Model: Qwen3.5-9B via Ollama (36 tok/s)</span><br>
+                    <span class="output">✓ 17 tools loaded · 3-layer memory active</span><br><br>
+                    <span class="string">AgeMem ready. Start chatting.</span>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- Trust Section -->
-    <section class="section" id="trust">
-        <div class="section-header">
-            <p class="section-label">Enterprise-Grade</p>
-            <h2 class="section-title">Built for organizations that can't afford to fail</h2>
-        </div>
-
-        <div class="trust-grid">
-            <div class="trust-item animate-on-scroll">
-                <div class="trust-icon">
-                    <svg viewBox="0 0 24 24">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                    </svg>
-                </div>
-                <h3 class="trust-title">Privacy by Design</h3>
-                <p class="trust-desc">No external data transfer. Full tenant isolation. Your memory never leaves your infrastructure.</p>
+    <!-- ============================================
+         THE PROBLEM — Three pain points developers hit
+         ============================================ -->
+    <section class="section" id="problem">
+        <div class="section-inner">
+            <div class="section-header">
+                <p class="section-label">The Problem</p>
+                <h2 class="section-title">Every agent hits the memory wall</h2>
+                <p class="section-desc">
+                    You can buy a 1M-token context window. You can throw a 70B model at it.
+                    Your agent still forgets — because the memory wall is a <strong>systems</strong> problem, not a model problem.
+                </p>
             </div>
 
-            <div class="trust-item animate-on-scroll">
-                <div class="trust-icon">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                        <polyline points="14 2 14 8 20 8"/>
-                        <line x1="16" y1="13" x2="8" y2="13"/>
-                        <line x1="16" y1="17" x2="8" y2="17"/>
-                        <polyline points="10 9 9 9 8 9"/>
-                    </svg>
+            <div class="pain-grid">
+                <div class="pain-card animate-on-scroll">
+                    <div class="pain-icon">
+                        <svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    </div>
+                    <h3 class="pain-title">Context overflow = silent data loss</h3>
+                    <p class="pain-desc">When the context fills up, facts get evicted silently. Your agent forgets a user preference from 3 turns ago — and you don't even notice until it hallucinates.</p>
+                    <div class="pain-stat">Cost: <strong>$38k/year per agent</strong> in wasted tokens on unmanaged context</div>
                 </div>
-                <h3 class="trust-title">Tested Architecture</h3>
-                <p class="trust-desc">24 test suites. Critical regression coverage. Overflow guards and deduplication validated at every release.</p>
-            </div>
 
-            <div class="trust-item animate-on-scroll">
-                <div class="trust-icon">
-                    <svg viewBox="0 0 24 24">
-                        <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-                        <polyline points="2 17 12 22 22 17"/>
-                        <polyline points="2 12 12 17 22 12"/>
-                    </svg>
+                <div class="pain-card animate-on-scroll">
+                    <div class="pain-icon">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    </div>
+                    <h3 class="pain-title">Cloud memory = vendor lock-in + data exposure</h3>
+                    <p class="pain-desc">Mem0, Zep, Pinecone — they all route your users' private conversations through their cloud. That's a compliance nightmare and a dependency trap.</p>
+                    <div class="pain-stat">Risk: <strong>GDPR non-compliance</strong> for any EU deployment with cloud-routed memory</div>
                 </div>
-                <h3 class="trust-title">Multi-Tenant Ready</h3>
-                <p class="trust-desc">Isolated memory per organization. LRU registry for concurrent instances. Built for SaaS deployment.</p>
+
+                <div class="pain-card animate-on-scroll">
+                    <div class="pain-icon">
+                        <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    </div>
+                    <h3 class="pain-title">RAG bloat ≠ intelligence</h3>
+                    <p class="pain-desc">Dumping 10,000 chunks into a vector DB and hoping similarity search finds the right one isn't memory — it's brute force with extra steps. More data ≠ better recall.</p>
+                    <div class="pain-stat">Waste: <strong>10x more context</strong> needed for equivalent accuracy with raw RAG</div>
+                </div>
             </div>
         </div>
     </section>
 
-    <!-- CTA Section -->
-    <section class="cta-section" id="contact">
-        <h2 class="cta-title animate-on-scroll">Ready to run smarter AI?</h2>
-        <p class="cta-subtitle animate-on-scroll">Get a demo tailored to your infrastructure. See AgeMem perform with your own data—no external exposure.</p>
-        <div class="cta-form animate-on-scroll">
-            <input type="email" class="cta-input" placeholder="Enter your email">
-            <button class="btn-primary">Request Demo</button>
+    <!-- ============================================
+         HOW IT WORKS — Three-layer architecture
+         ============================================ -->
+    <section class="section arch-section" id="how-it-works">
+        <div class="section-inner">
+            <div class="section-header">
+                <p class="section-label">Architecture</p>
+                <h2 class="section-title">Three layers. Zero LLM calls for the rules.</h2>
+                <p class="section-desc">
+                    AgeMem uses a hybrid control architecture: deterministic system rules (free), an LLM-driven memory agent (targeted), and continuous self-assessment. Memory curates itself.
+                </p>
+            </div>
+
+            <div class="arch-grid">
+                <div class="arch-layers">
+                    <div class="arch-layer l1 animate-on-scroll">
+                        <div class="arch-layer-num">LAYER 1 — SYSTEM RULES</div>
+                        <h3 class="arch-layer-title">Deterministic guardrails</h3>
+                        <p class="arch-layer-desc">Five pure-function rules (R1–R5) that fire without any LLM calls. STM overflow → auto-summarize. Utilization ≥ 90% → force-filter. High learning score → immediate LTM promotion.</p>
+                        <div class="arch-layer-cost">Cost: <span>$0.00 per trigger</span> · Latency: ~0ms</div>
+                    </div>
+
+                    <div class="arch-layer l2 animate-on-scroll">
+                        <div class="arch-layer-num">LAYER 2 — MEMORY AGENT</div>
+                        <h3 class="arch-layer-title">LLM-driven qualitative decisions</h3>
+                        <p class="arch-layer-desc">A focused LLM call every N turns that decides what merits long-term storage, scores context relevance, and generates summaries. Only runs when needed — not on every turn.</p>
+                        <div class="arch-layer-cost">Cost: <span>1 LLM call every N turns</span> · Configurable cadence</div>
+                    </div>
+
+                    <div class="arch-layer l3 animate-on-scroll">
+                        <div class="arch-layer-num">LAYER 3 — LEARNING FEEDBACK</div>
+                        <h3 class="arch-layer-title">Self-assessed memory quality</h3>
+                        <p class="arch-layer-desc">After each turn, the agent rates how much it "learned" (0–1). Scores above 0.8 trigger immediate LTM promotion. Retrieval hit-rates recalibrate future scoring.</p>
+                        <div class="arch-layer-cost">Output: <span>Autonomous LTM curation</span> · No manual tuning</div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="thesis-box animate-on-scroll">
+                        <p class="thesis-quote">
+                            "<em>500 perfectly curated memories</em> on a 9B model will consistently outperform 10,000 uncurated RAG chunks on a 70B model."
+                        </p>
+                        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1.25rem;">
+                            Proven on an 8GB RTX 4060 at 36 tokens/second.<br>
+                            Not on a leased datacenter cluster — on a laptop.
+                        </p>
+                        <div class="thesis-meta">
+                            <span class="thesis-tag">arXiv:<a href="https://arxiv.org/abs/2601.01885" target="_blank">2601.01885</a></span>
+                            <span class="thesis-tag">Qwen3.5-9B · llama.cpp</span>
+                            <span class="thesis-tag">sqlite-vec</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
+    </section>
+
+    <!-- ============================================
+         COMPARISON — Honest competitor table
+         ============================================ -->
+    <section class="section" id="compare">
+        <div class="section-inner">
+            <div class="section-header">
+                <p class="section-label">Comparison</p>
+                <h2 class="section-title">How AgeMem differs from the alternatives</h2>
+                <p class="section-desc">
+                    Not better at everything. Better at <strong>local-first, self-managing, zero-infra</strong> memory.
+                    Pick the right tool for your stack.
+                </p>
+            </div>
+
+            <div class="comparison-table-wrap animate-on-scroll">
+                <table class="comparison-table">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th class="highlight-col">AgeMem</th>
+                            <th>Mem0</th>
+                            <th>Letta (MemGPT)</th>
+                            <th>Zep / Graphiti</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Runs 100% local</td>
+                            <td class="highlight-col">✓ Everything</td>
+                            <td><span class="cross">✗</span> Cloud-first</td>
+                            <td><span class="partial">~</span> Self-hostable</td>
+                            <td><span class="cross">✗</span> Needs Neo4j</td>
+                        </tr>
+                        <tr>
+                            <td>Zero infra dependencies</td>
+                            <td class="highlight-col">✓ SQLite only</td>
+                            <td><span class="cross">✗</span> Qdrant/PgVector</td>
+                            <td><span class="cross">✗</span> PostgreSQL</td>
+                            <td><span class="cross">✗</span> Neo4j + Postgres</td>
+                        </tr>
+                        <tr>
+                            <td>Self-managing memory</td>
+                            <td class="highlight-col">✓ 3-layer hybrid</td>
+                            <td><span class="partial">~</span> CRUD layer</td>
+                            <td><span class="partial">~</span> Agent-managed</td>
+                            <td><span class="partial">~</span> Temporal graph</td>
+                        </tr>
+                        <tr>
+                            <td>Works with any OpenAI-compat endpoint</td>
+                            <td class="highlight-col">✓ Any LLM</td>
+                            <td><span class="check">✓</span></td>
+                            <td><span class="partial">~</span> Letta runtime</td>
+                            <td><span class="check">✓</span></td>
+                        </tr>
+                        <tr>
+                            <td>Multi-tenant isolation</td>
+                            <td class="highlight-col">✓ Built-in</td>
+                            <td><span class="check">✓</span></td>
+                            <td><span class="partial">~</span> Limited</td>
+                            <td><span class="check">✓</span></td>
+                        </tr>
+                        <tr>
+                            <td>Optimized for ≤8GB GPU</td>
+                            <td class="highlight-col">✓ 9B models</td>
+                            <td><span class="cross">✗</span> Cloud compute</td>
+                            <td><span class="cross">✗</span> Heavy runtime</td>
+                            <td><span class="cross">✗</span> Server-side</td>
+                        </tr>
+                        <tr>
+                            <td>Open source</td>
+                            <td class="highlight-col">✓ MIT</td>
+                            <td><span class="check">✓</span> Apache 2.0</td>
+                            <td><span class="check">✓</span></td>
+                            <td><span class="partial">~</span> Source-available</td>
+                        </tr>
+                        <tr>
+                            <td>Deterministic memory rules</td>
+                            <td class="highlight-col">✓ Zero-cost R1-R5</td>
+                            <td><span class="cross">✗</span></td>
+                            <td><span class="cross">✗</span></td>
+                            <td><span class="cross">✗</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================
+         WHO IT'S FOR — Four ICPS
+         ============================================ -->
+    <section class="section" id="who-for">
+        <div class="section-inner">
+            <div class="section-header">
+                <p class="section-label">Built For</p>
+                <h2 class="section-title">Four profiles. One common problem.</h2>
+                <p class="section-desc">
+                    They all hit the memory wall. They all need it solved without cloud dependencies, vendor lock-in, or PhD-level infrastructure.
+                </p>
+            </div>
+
+            <div class="icp-grid">
+                <div class="icp-card animate-on-scroll">
+                    <span class="icp-emoji">🛠️</span>
+                    <h3 class="icp-title">AI Agent Builders</h3>
+                    <p class="icp-subtitle">Building autonomous agents that need persistent memory across sessions</p>
+                    <p class="icp-desc">You've hit the context wall. RAG gives you quantity, not quality. AgeMem gives your agent the ability to decide what to remember, what to summarize, and what to forget — autonomously.</p>
+                </div>
+
+                <div class="icp-card animate-on-scroll">
+                    <span class="icp-emoji">🏠</span>
+                    <h3 class="icp-title">Self-Hosters & Local-First Devs</h3>
+                    <p class="icp-subtitle">Running Ollama/llama.cpp · No cloud · Full data sovereignty</p>
+                    <p class="icp-desc">You chose local LLMs for a reason. Don't send your agent's memory to a cloud API now. AgeMem runs on a single file (SQLite), needs zero external services, and keeps everything on your machine.</p>
+                </div>
+
+                <div class="icp-card animate-on-scroll">
+                    <span class="icp-emoji">🚀</span>
+                    <h3 class="icp-title">Indie AI SaaS Teams</h3>
+                    <p class="icp-subtitle">Multi-tenant AI products · Budget-constrained · Need memory per customer</p>
+                    <p class="icp-desc">Built-in tenant + org isolation. No Pinecone bill, no vector DB ops. One process handles 50 concurrent tenants via LRU registry. Ship memory features without shipping infrastructure.</p>
+                </div>
+
+                <div class="icp-card animate-on-scroll">
+                    <span class="icp-emoji">🔒</span>
+                    <h3 class="icp-title">Enterprise AI Teams</h3>
+                    <p class="icp-subtitle">GDPR/SOC2 compliance · On-premise · $38k+/year saved per agent</p>
+                    <p class="icp-desc">Zero external data transfer. Full audit trail. Context optimization that cuts token costs by 70%. Deploy behind your firewall with a FastAPI REST API and 24 test suites guarding every release.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================
+         PROOF — Concrete numbers
+         ============================================ -->
+    <section class="section proof-section" id="proof">
+        <div class="section-inner">
+            <div class="section-header">
+                <p class="section-label">Benchmarks</p>
+                <h2 class="section-title">Not marketing numbers. Measured performance.</h2>
+            </div>
+
+            <div class="proof-grid">
+                <div class="proof-card animate-on-scroll">
+                    <div class="proof-value">36</div>
+                    <div class="proof-unit">tokens / second</div>
+                    <div class="proof-label">On an 8GB RTX 4060<br>with Qwen3.5-9B</div>
+                </div>
+
+                <div class="proof-card animate-on-scroll">
+                    <div class="proof-value">+8.7pp</div>
+                    <div class="proof-unit">over baselines</div>
+                    <div class="proof-label">vs Mem0, LangMem, A-Mem<br>on HotpotQA (arXiv paper)</div>
+                </div>
+
+                <div class="proof-card animate-on-scroll">
+                    <div class="proof-value">24</div>
+                    <div class="proof-unit">test suites</div>
+                    <div class="proof-label">Critical regression coverage<br>Zero-LLM offline tests</div>
+                </div>
+
+                <div class="proof-card animate-on-scroll">
+                    <div class="proof-value">$0</div>
+                    <div class="proof-unit">external infra cost</div>
+                    <div class="proof-label">SQLite-vec for vectors<br>No Pinecone, no Redis</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================
+         CTA — Action-oriented
+         ============================================ -->
+    <section class="section cta-section" id="get-started">
+        <h2 class="animate-on-scroll">Start building agents that <em>remember</em>.</h2>
+        <p class="cta-subtitle animate-on-scroll">
+            One install. Any OpenAI-compatible model. Zero infrastructure.
+            Open-source, community-driven, arXiv-backed.
+        </p>
+        <div class="cta-actions animate-on-scroll">
+            <a href="https://github.com/gianpd/agemem" target="_blank" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="currentColor" style="width:16px;height:16px"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                Star on GitHub
+            </a>
+            <a href="https://arxiv.org/abs/2601.01885" target="_blank" class="btn btn-secondary">
+                Read the Paper
+            </a>
+        </div>
+        <p class="cta-note animate-on-scroll">
+            uv pip install -e ".[ingest]" && agemem
+        </p>
     </section>
 
     <!-- Footer -->
     <footer>
         <div class="footer-left">
-            AgeMem — Enterprise LLM Memory Management
+            AgeMem — Memory Data Layer for the Agentic AI Era
         </div>
         <ul class="footer-links">
-            <li><a href="#">Documentation</a></li>
-            <li><a href="#">Privacy Policy</a></li>
-            <li><a href="#">Terms</a></li>
-            <li><a href="#">GitHub</a></li>
+            <li><a href="https://github.com/gianpd/agemem" target="_blank">GitHub</a></li>
+            <li><a href="https://arxiv.org/abs/2601.01885" target="_blank">Paper</a></li>
+            <li><a href="https://github.com/gianpd/agemem/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a></li>
+            <li><a href="https://github.com/gianpd/agemem/issues" target="_blank">Issues</a></li>
         </ul>
     </footer>
 
     <!-- Scroll Animation Script -->
     <script>
-        // Intersection Observer for scroll-triggered animations
-        const observerOptions = {
-            threshold: 0.15,
-            rootMargin: '0px 0px -50px 0px'
-        };
-
         const observer = new IntersectionObserver((entries) => {
-            entries.forEach((entry, index) => {
+            entries.forEach((entry) => {
                 if (entry.isIntersecting) {
-                    // Staggered delay based on index within viewport
-                    const delay = Array.from(entry.target.parentElement.children)
-                        .indexOf(entry.target) * 100;
-
-                    setTimeout(() => {
-                        entry.target.classList.add('visible');
-                    }, delay);
-
+                    const siblings = Array.from(entry.target.parentElement.children);
+                    const index = siblings.indexOf(entry.target);
+                    const delay = index * 80;
+                    setTimeout(() => entry.target.classList.add('visible'), delay);
                     observer.unobserve(entry.target);
                 }
             });
-        }, observerOptions);
+        }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
 
-        // Observe all animate-on-scroll elements
-        document.querySelectorAll('.animate-on-scroll').forEach(el => {
-            observer.observe(el);
-        });
-
-        // Smooth scroll for nav links
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function(e) {
-                e.preventDefault();
-                const target = document.querySelector(this.getAttribute('href'));
-                if (target) {
-                    target.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                }
-            });
-        });
-
-        // Button interactions
-        document.querySelectorAll('.btn-primary, .btn-secondary, .nav-cta').forEach(btn => {
-            btn.addEventListener('click', function() {
-                // Visual feedback
-                this.style.transform = 'scale(0.95)';
-                setTimeout(() => {
-                    this.style.transform = '';
-                }, 150);
-            });
-        });
+        document.querySelectorAll('.animate-on-scroll').forEach(el => observer.observe(el));
     </script>
 </body>
 </html>

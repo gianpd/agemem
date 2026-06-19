@@ -1,0 +1,30 @@
+agemem.io {
+	encode zstd gzip
+
+	root * /srv/agemem-landing
+	file_server
+
+	@html path *.html /
+	header @html Cache-Control "public, max-age=3600"
+
+	@static path *.css *.js *.png *.jpg *.jpeg *.gif *.ico *.svg *.woff *.woff2
+	header @static Cache-Control "public, max-age=604800, immutable"
+
+	log {
+		output file /var/log/caddy/agemem-io-access.log {
+			roll_size 100MB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format json
+		level INFO
+	}
+
+	tls {
+		protocols tls1.2 tls1.3
+	}
+}
+
+www.agemem.io {
+	redir https://agemem.io{uri} permanent
+}

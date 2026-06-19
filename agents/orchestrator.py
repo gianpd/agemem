@@ -140,6 +140,19 @@ class TurnTrace:
     prompt_versions: dict[str, str] = field(default_factory=dict) # Map of prompt_id -> version used during this turn for audit trail.
 
 
+# Injected when the tool loop hits its iteration cap, asking the model to answer
+# from what it already gathered, with no tools available (prevents further looping).
+_SYNTHESIS_INSTRUCTION = (
+    "[SYSTEM] Tool iteration limit reached. You can no longer call tools. "
+    "Using only the information already gathered above, write a complete "
+    "final answer to the user's request."
+)
+_SYNTHESIS_FALLBACK = (
+    "[SYSTEM] Maximum tool call iterations reached. "
+    "Providing response based on available information."
+)
+
+
 class Orchestrator:
 
     def __init__(
@@ -393,6 +406,58 @@ class Orchestrator:
 
     # ── Main public API ───────────────────────────────────────────────────────
 
+    def _synthesize_final_response(self) -> str:
+        """Tools-off final synthesis when the tool loop hits its iteration cap.
+
+        Tool results gathered this turn are already in STM. We inject a single
+        instruction asking for a grounded final answer, then call the LLM with
+        ``tools=None`` so it cannot loop further. Falls back to a literal
+        message if the synthesis call itself fails (graceful degradation).
+        """
+        self._stm.add_message(
+            role="user", content=_SYNTHESIS_INSTRUCTION, relevance_score=0.0,
+        )
+        try:
+            assistant_text, _ = self._response_handler.chat_with_recovery(
+                messages=self._stm.openai_messages(),
+                max_tokens=self._config.DEFAULT_MAX_TOKENS,
+                temperature=self._config.DEFAULT_TEMPERATURE,
+                tools=None,
+            )
+            if assistant_text and assistant_text.strip():
+                return assistant_text
+        except Exception as e:
+            print(f"[DEBUG] Final synthesis call failed: {e}", flush=True)
+        return _SYNTHESIS_FALLBACK
+
+    def _synthesize_final_response_stream(self):
+        """Streaming variant of :meth:`_synthesize_final_response`.
+
+        Yields ``{"type": "token", "data": ...}`` events for the synthesized
+        answer. Yields a single fallback token if the call fails or produces
+        nothing, so callers always receive some output.
+        """
+        self._stm.add_message(
+            role="user", content=_SYNTHESIS_INSTRUCTION, relevance_score=0.0,
+        )
+        produced = False
+        try:
+            token_gen = self._llm.chat_stream(
+                messages=self._stm.openai_messages(),
+                model=self._config.DEFAULT_MODEL,
+                max_tokens=self._config.DEFAULT_MAX_TOKENS,
+                temperature=self._config.DEFAULT_TEMPERATURE,
+                tools=None,
+            )
+            for item in token_gen:
+                if isinstance(item, str):
+                    produced = True
+                    yield {"type": "token", "data": item}
+        except Exception as e:
+            print(f"[DEBUG] Final synthesis stream failed: {e}", flush=True)
+        if not produced:
+            yield {"type": "token", "data": _SYNTHESIS_FALLBACK}
+
     def chat(self, user_input: str, images: Optional[list[str]] = None) -> str:
         """
         Process one user turn end-to-end.
@@ -608,7 +673,7 @@ class Orchestrator:
 
                 # Check iteration limit before processing tool call
                 if tool_iterations >= max_tool_iterations:
-                    assistant_text = "[SYSTEM] Maximum tool call iterations reached. Providing final response based on available information."
+                    assistant_text = self._synthesize_final_response()
                     break
 
                 # Parse tool call
@@ -684,7 +749,7 @@ class Orchestrator:
             except TextToolCallResponse as e:
                 # Handle text-based tool calls (for models that don't use API tool calling)
                 if tool_iterations >= max_tool_iterations:
-                    assistant_text = "[SYSTEM] Maximum tool call iterations reached. Providing final response based on available information."
+                    assistant_text = self._synthesize_final_response()
                     break
 
                 tool_call = e.tool_call
@@ -960,7 +1025,12 @@ class Orchestrator:
 
                 except ToolCallResponse as e:
                     if tool_iterations >= max_tool_iterations:
-                        assistant_text = "[SYSTEM] Maximum tool call iterations reached."
+                        synth_parts: list[str] = []
+                        for evt in self._synthesize_final_response_stream():
+                            if evt.get("type") == "token":
+                                synth_parts.append(evt["data"])
+                                yield evt
+                        assistant_text = "".join(synth_parts)
                         break
 
                     tool_call = e.tool_call
@@ -1030,7 +1100,12 @@ class Orchestrator:
 
                 except TextToolCallResponse as e:
                     if tool_iterations >= max_tool_iterations:
-                        assistant_text = "[SYSTEM] Maximum tool call iterations reached."
+                        synth_parts: list[str] = []
+                        for evt in self._synthesize_final_response_stream():
+                            if evt.get("type") == "token":
+                                synth_parts.append(evt["data"])
+                                yield evt
+                        assistant_text = "".join(synth_parts)
                         break
 
                     tool_call = e.tool_call

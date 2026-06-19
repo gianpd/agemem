@@ -17,8 +17,8 @@ server:
 
 llm:
   base_url: "https://openrouter.ai/api"
-  model: "qwen/qwen3.6-35b-a3b"  # "google/gemini-3.1-flash-lite-preview"  # "deepseek/deepseek-v4-flash"     # "google/gemini-3-flash-preview"
-  max_tokens: 12324
+  model: "deepseek/deepseek-v4-flash"  # "google/gemini-3.1-flash-lite-preview"  # "deepseek/deepseek-v4-flash"     # "google/gemini-3-flash-preview"
+  max_tokens: 18000
   temperature: 0.6
   api_key: null          # → API_KEY / OPENAI_API_KEY env
   timeout: 300.0
@@ -26,10 +26,10 @@ llm:
 learning_scorer:
   enabled: true
   base_url: "https://openrouter.ai/api"
-  model: "google/gemini-3-flash-preview"
+  model: "minimax/minimax-m3"
   api_key: null          # → LEARNING_SCORER_API_KEY / OPENROUTER_API_KEY env
   max_tokens: 1024
-  temperature: 1
+  temperature: 0.6
 
 tools:
   web_search: true       # web_search + fetch_url
