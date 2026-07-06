@@ -959,10 +959,18 @@ def search_corpus_structured(
 
 
 def _keyword_search_structured(query: str, corpus_path: Path, max_results: int) -> list[dict]:
-    """Perform keyword-based search and return structured results."""
+    """Perform keyword-based search with AND semantics and frequency scoring.
+
+    All query tokens must appear in the document body (AND semantics).
+    Score is term-frequency normalized by document word count — higher means
+    query terms appear more densely in the document.
+    """
     results = []
     query_lower = query.lower()
     query_tokens = set(query_lower.split())
+
+    if not query_tokens:
+        return results
 
     for md_file in sorted(corpus_path.glob("*.md")):
         try:
@@ -973,18 +981,18 @@ def _keyword_search_structured(query: str, corpus_path: Path, max_results: int) 
             doc_id = meta.get("doc_id", md_file.stem)
             title = meta.get("doc_title", meta.get("title", md_file.stem))
 
-            # Score by token overlap in body text
+            # AND semantics: all query tokens must appear in the document
             body_lower = body_text.lower()
-            body_tokens = set(body_lower.split())
+            body_words = body_lower.split()
+            body_tokens = set(body_words)
 
-            # Jaccard-like overlap
-            intersection = query_tokens & body_tokens
-            if not intersection:
+            if not query_tokens.issubset(body_tokens):
                 continue
 
-            # Calculate relevance score
-            overlap_ratio = len(intersection) / len(query_tokens) if query_tokens else 0
-            score = overlap_ratio
+            # Frequency-based score: how many body words are query terms,
+            # normalized by document word count (term density).
+            match_count = sum(1 for w in body_words if w in query_tokens)
+            score = match_count / max(1, len(body_words))
 
             # Extract snippet around first matching token
             snippet = _extract_snippet(body_text, query_tokens, max_chars=500)

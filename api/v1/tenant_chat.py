@@ -51,6 +51,7 @@ from tools.corpus import (
     grep_corpus,
     ingest_document_to_corpus,
     list_documents,
+    search_corpus_structured,
 )
 
 router = APIRouter(prefix="/tenant/chat", tags=["tenant-chat"])
@@ -434,30 +435,23 @@ def tenant_corpus_search(
     validated_org = _validate_org_id(org_id, validated_tenant)
     corpus_dir = _get_org_corpus(validated_tenant, validated_org)
 
-    result = grep_corpus(
-        pattern=req.query,
-        context_lines=3,
+    hits = search_corpus_structured(
+        query=req.query,
         corpus_path=corpus_dir,
+        max_results=req.max_results,
+        search_type="keyword",
     )
 
-    if not result or "No matches found" in result:
-        return CorpusSearchResponse(results=[], total=0, query=req.query)
-
-    lines = [line for line in result.split("\n") if line.strip()]
-    snippets = lines[:req.max_results]
-
-    search_results = [
-        CorpusSearchResult(
-            doc_id=f"hit-{i}",
-            snippet=snippet,
-            score=0.0,
-        )
-        for i, snippet in enumerate(snippets)
-    ]
-
     return CorpusSearchResponse(
-        results=search_results,
-        total=len(search_results),
+        results=[
+            CorpusSearchResult(
+                doc_id=h["doc_id"],
+                snippet=h["snippet"],
+                score=h.get("score", 0.0),
+            )
+            for h in hits
+        ],
+        total=len(hits),
         query=req.query,
     )
 

@@ -24,6 +24,7 @@ Design decisions
 
 from __future__ import annotations
 
+import gc
 import logging
 import os
 from pathlib import Path
@@ -142,6 +143,34 @@ def _validate_batch_input(texts: list[str]) -> None:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Post-OOM GPU recovery
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _release_cuda_cache() -> None:
+    """
+    Release PyTorch's cached GPU memory after an out-of-memory error.
+
+    A CUDA OOM leaves reserved-but-unallocated blocks held by PyTorch's
+    caching allocator. Without releasing them, every subsequent embed —
+    even on a tiny input — keeps failing until the process is restarted.
+    Collecting dead tensors (which may be kept alive by exception
+    tracebacks) and returning the cache to the driver lets the caller's
+    fallback path and later requests recover instead of wedging.
+
+    Safe no-op when CUDA is unavailable or torch is missing; never raises
+    so it cannot mask the original error.
+    """
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            gc.collect()
+            torch.cuda.empty_cache()
+    except Exception as e:  # pragma: no cover - never mask the original error
+        logger.debug("cuda cache release skipped: %s", e)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # EmbeddingModule class
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -234,6 +263,7 @@ class EmbeddingModule:
         except RuntimeError as e:
             if "out of memory" in str(e).lower():
                 logger.error("OOM embedding %d chars. Text: %.100s...", len(text), text)
+                _release_cuda_cache()
                 raise RuntimeError(
                     f"GPU OOM embedding {len(text)} chars. "
                     "Pre-chunk long texts before calling embed_text."
@@ -282,6 +312,7 @@ class EmbeddingModule:
             except RuntimeError as e:
                 if "out of memory" in str(e).lower():
                     logger.error("OOM in batch chunk (size=%d)", len(chunk))
+                    _release_cuda_cache()
                     raise RuntimeError(
                         f"GPU OOM in batch chunk (size={len(chunk)}). "
                         f"Reduce batch size or text length."

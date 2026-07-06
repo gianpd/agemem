@@ -1,213 +1,215 @@
-# Prova Tecnica — Tuurbo.ai
+# AgeMem — Agentic Memory Management
 
-**Gara tecnica** per lo sviluppo di un Cloudflare Worker che opera come reverse proxy intelligente davanti a siti web statici, ottimizzando la delivery dei contenuti per crawler AI, SEO automatico con LLM e pre-rendering server-side.
+**Inference-only, privacy-first memory management for LLM agents.**
 
----
+AgeMem provides unified long-term (LTM) and short-term (STM) memory via a three-layer hybrid control architecture: deterministic system rules, an LLM-driven memory agent, and self-assessed learning feedback.
 
-## Panoramica
+> **Core thesis**: 500 perfectly curated memories on a 9B model outperform 10,000 uncurated RAG chunks on a 70B model.
 
-La prova consiste nel costruire, in **5 ore**, tre livelli progressivi di funzionalità su un Cloudflare Worker posizionato davanti a uno dei seguenti siti (assegnato all'inizio):
+Three entry points: interactive REPL, FastAPI server, and Telegram bot. All backed by the same `Orchestrator`.
 
-| Sito                      | URL                              |
-|---------------------------|----------------------------------|
-| Tuurbo Blog               | https://www.tuurbo-blog.com      |
-| Tuurbo E-Commerce         | https://www.tuurbo-ecommerce.com |
-| Tuurbo Trainer            | https://www.tuurbo-trainer.com   |
+## Quick Start
 
-**Vincolo fondamentale:** il sito non è modificabile — nessun accesso al repo, nessuna modifica ai file. Ogni funzionalità passa esclusivamente dal Worker Cloudflare.
+```bash
+# Install
+git clone <repo-url> && cd agemem
+uv pip install -e ".[ingest]"
 
-I livelli sono progressivi e valutati indipendentemente: ci si può fermare dove si arriva.
+# Start chatting (local llama.cpp on port 8080 by default)
+uv run main.py
 
----
-
-## Architettura Generale
-
-```
-Client (Browser / Crawler)
-         │
-         ▼
-   Cloudflare Worker
-   ┌─────────────────────────────┐
-   │  Livello 1: Markdown per AI │
-   │  Livello 2: SEO via LLM     │
-   │  Livello 3: Pre-rendering   │
-   └─────────────────────────────┘
-         │
-         ▼
-     Sito Originale (statico, immutabile)
+# Or use OpenRouter
+BASE_URL=https://openrouter.ai/api/v1 \
+BASE_MODEL=anthropic/claude-sonnet-4 \
+API_KEY=sk-or-... \
+uv run main.py
 ```
 
-### Servizi esterni utilizzati
+### Entry Points
 
-| Servizio     | Ruolo                                          |
-|-------------|------------------------------------------------|
-| **Cloudflare Workers** | Infrastruttura di esecuzione server-side     |
-| **OpenAI / Claude**    | LLM per generazione SEO e contenuti          |
-| **DataForSEO**         | Dati SERP (keyword, intent, volume, CPC, etc.) |
+| Command | What It Does |
+|---------|--------------|
+| `agemem` / `uv run main.py` | Interactive REPL with `/help`, `/tools`, `/memory`, `/stats` |
+| `agemem-api` / `./start_server.sh` | FastAPI REST API on port 8010 |
+| `agemem-tgbot` | Telegram bot (polling-based, reads `BOT_TOKEN` from `.env`) |
 
-### Credenziali (fornite all'inizio della prova)
-
-- **Cloudflare:** invito via email all'account
-- **Claude:** API key `sk-ant-api03-...`
-- **OpenAI:** API key `sk-proj-...`
-- **DataForSEO:** email `tools@tuurbo.ai` / password `d16fcff96a4461d4`
-
----
-
-## Livello 1 — Versione per Modelli AI
-
-### Obiettivo
-
-Quando un crawler AI (ChatGPT, Perplexity, Claude, etc.) visita una qualsiasi pagina del sito, il Worker intercetta la richiesta e restituisce una versione **markdown** pulita e strutturata, ottimizzata per il consumo da parte di un LLM.
-
-### Comportamento
-
-1. **Classificazione del client:** il Worker analizza lo `User-Agent` e altri header della request per determinare se il visitatore è un crawler AI.
-2. **Trasformazione:** se crawler AI → il contenuto HTML viene convertito in markdown:
-   - Solo testo rilevante: titolo, paragrafi, liste, link
-   - Scartati: navigazione, footer, cookie banner, elementi decorativi
-   - Link e immagini convertiti in sintassi markdown, preservando testo e attributi `alt`
-3. **Blocco metadati** in testa al markdown prodotto:
-
-```markdown
-# {Titolo della pagina}
-url: {url canonico}
-description: {descrizione}
-keyword: {keyword target}
-last-modified: {data}
----
-
-{Contenuto in markdown}
-```
-
-### Rotta di test
-
-Esporre una rotta alternativa per testare il risultato senza simulare un crawler:
-- `{path}/llms`
-- `?debug=llm`
-
-### Criteri di valutazione
-
-- Coerenza della **logica di classificazione** (esplicita, prioritizzata, documentata nei commenti)
-- Non esiste una risposta unica: conta il ragionamento, non la lista di user-agent.
-
----
-
-## Livello 2 — SEO Tecnico con AI
-
-### Obiettivo
-
-Generare automaticamente tag SEO mancanti usando un LLM e iniettarli in ogni risposta HTML, senza toccare il repository del sito.
-
-### Flusso
+## Architecture
 
 ```
-HTTP Request
-    │
-    ▼
-Recupero dati SERP da DataForSEO (keyword, intent, volume, CPC, competitor, SERP features)
-    │
-    ▼
-Costruzione prompt condizionale per LLM
-    │
-    ▼
-Chiamata LLM → generazione tag SEO
-    │
-    ▼
-Iniezione nella risposta HTML
+User Input
+    |
+    v
+Orchestrator.chat()
+    |
+    ├── STM.force_fit()                    pre-turn overflow guard
+    ├── LTM.search(query)                  semantic or overlap retrieval
+    ├── SkillManager.detect_skills()       keyword-based skill injection
+    |
+    ├── Tool Loop:
+    │     ├── LLM call (OpenAI-compatible)
+    │     ├── ToolExecutor.execute()        tools across 4 categories
+    │     ├── ToolResult → STM
+    │     └── LoopGuard dedup check
+    |
+    ├── STM.force_fit()                    post-turn overflow guard
+    |
+    └── Background:
+          ├── LearningScorer.collect()      0-1 self-assessment
+          └── MemoryTriggerEngine.process_turn()
+                ├── SystemRules.evaluate()   deterministic R1-R5
+                └── MemoryAgent.review()     LLM-driven decisions
 ```
 
-### Tag iniettati
+### Three-Layer Control
 
-| Tag                                    | Note                                    |
-|----------------------------------------|-----------------------------------------|
-| `<title>`                              | Con regole SEO condizionali             |
-| `<meta name="description">`            | Con regole SEO condizionali             |
-| `og:title`, `og:description`, `og:url`, `og:type` | Open Graph                        |
-| `<link rel="canonical">`               | URL canonico corretto                   |
-| JSON-LD structured data                | `WebSite` + `SearchAction` in homepage; `BreadcrumbList` nelle pagine interne |
+| Layer | How It Works | Cost |
+|-------|-------------|------|
+| **System Rules** | Deterministic threshold checks (utilisation ≥ 75% → SUMMARY) | Zero LLM cost |
+| **Memory Agent** | Dedicated LLM sub-agent for qualitative decisions | Lightweight model |
+| **Learning Scorer** | Agent self-rates 0-1 how much it "learned" each turn | Lightweight model |
 
-### Regole condizionali (implementate nel codice, NON nel prompt)
+## Features
 
-Le regole sono valutate **nell'ordine**:
+- **Double-boundary overflow guard** — Context is checked at turn start and end
+- **Semantic LTM retrieval** — sqlite-vec vector search with overlap fallback
+- **Context-aware retrieval** — Weighted multi-turn embedding for better recall
+- **LTM introspection** — 5-tier self-management toolkit (drift, confidence, validation, compression, persistence)
+- **Multi-tenant isolation** — Per-tenant system prompts, tool configs, and memory stores
+- **17 tools** across 4 categories: External, Corpus, Introspection, Browser
+- **Skill detection** — Keyword-triggered domain hints from a YAML prompt registry
+- **Graceful degradation** — Semantic search → overlap fallback, learning scorer → main LLM fallback
 
-#### Regola 1 — Intento di ricerca
-| Intento        | Regola title                                      |
-|----------------|---------------------------------------------------|
-| `informational`| Inizia con domanda o "Come", "Cosa", "Perché"     |
-| `transactional`| Contiene verbo d'azione: "Scopri", "Prova", "Ottieni" |
-| `navigational` | Il brand compare in prima posizione               |
+## Tools
 
-#### Regola 2 — CPC
-| CPC        | Regola description                                   |
-|------------|------------------------------------------------------|
-| > €2       | **Non** usare le stesse parole dei primi 3 risultati SERP nei primi 10 token |
-| ≤ €2       | Nessun vincolo di differenziazione                    |
+| Category | Tools |
+|----------|-------|
+| **EXTERNAL** | `web_search`, `fetch_url`, `write_file`, `read_file`, `list_files` |
+| **CORPUS** | `list_documents`, `search_metadata`, `grep_corpus`, `read_document`, `read_lines` |
+| **INTROSPECTION** | `assess_conversation_drift`, `self_assess_confidence`, `validate_ltm_relevance`, `force_memory_persistence`, `validate_memory_commit` |
+| **BROWSER** | `browser_navigate`, `browser_screenshot` |
+| **EMAIL** | `read_inbox`, `send_email`, `reply_to_email` |
 
-#### Regola 3 — SERP Features
-| Feature            | Regola                                                            |
-|--------------------|-------------------------------------------------------------------|
-| Featured snippet   | Title formulato come risposta diretta a una domanda               |
-| Knowledge panel    | JSON-LD include campi aggiuntivi: founder, foundingDate, description |
-| Nessuna feature    | Nessun vincolo aggiuntivo                                         |
+## Configuration
 
-#### Regola 4 — Volume
-| Volume          | Regola title                                       |
-|-----------------|----------------------------------------------------|
-| > 1.000/mese    | Keyword principale entro i primi 30 caratteri      |
-| ≤ 1.000/mese    | Priorità alla leggibilità, posizione keyword flessibile |
+Priority: YAML values > environment variables > `AgememConfig` defaults.
 
-### Vincoli architetturali
+### Essential Environment Variables
 
-- **Storage:** i risultati LLM vanno messi in cache/storage. Chiamare l'LLM a ogni richiesta HTTP è un errore.
-- **Fallback:** se DataForSEO non risponde, l'LLM va in errore, o si supera una soglia di latenza → servire comunque la pagina con valori di fallback.
-- **Verificabilità:** due pagine con intenti diversi devono produrre prompt — e output — diversi.
+```bash
+BASE_URL=http://localhost:8080        # LLM API base URL
+BASE_MODEL=qwen3.5-9b                 # Model name
+BASE_MAX_TOKENS=12324                 # Max tokens per request
+BASE_TEMPERATURE=0.1                  # Sampling temperature
+API_KEY=                              # For non-local endpoints
+```
 
----
+### Key Thresholds
 
-## Livello 3 — Pre-rendering per Crawler
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `STM_TOKEN_LIMIT` | 9000 | Hard context ceiling |
+| `STM_WARNING_THRESHOLD` | 0.75 | SUMMARY fires above this |
+| `STM_CRITICAL_THRESHOLD` | 0.90 | FILTER + hard-drop above this |
+| `LTM_PROMOTE_THRESHOLD` | 0.65 | Learning score triggers LTM promotion |
+| `TRIGGER_EVERY_N_TURNS` | 5 | MemoryAgent review cadence |
+| `LEARNING_SCORE_THRESHOLD_IMMEDIATE` | 0.8 | Skip cadence, promote immediately |
 
-### Obiettivo
+See `core/config.py` → `AgememConfig` for the full list with docstrings.
 
-Garantire che i crawler (motori di ricerca e AI) ricevano una versione **completa** della pagina con tutto il contenuto JavaScript già risolto e presente come **HTML statico**, senza che gli utenti normali subiscano rallentamenti.
+### Configuration Files
 
-### Flusso
+| File | Purpose |
+|------|---------|
+| `config.yaml` | API server, LLM endpoints, tool flags, tenant settings |
+| `.env` | API keys, model overrides (gitignored) |
+| `tenants/*/tenant.yaml` | Per-tenant system prompt and tool overrides |
 
-| Tipo di richiesta | Comportamento                                                    |
-|-------------------|------------------------------------------------------------------|
-| **Utente normale** | La richiesta passa **invariata**, senza latenza aggiuntiva       |
-| **Crawler**        | La richiesta viene intercettata: il Worker restituisce una versione pre-renderizzata con JS già eseguito lato server |
+## Multi-Tenant System
 
-### Vincoli
+```
+tenants/
+  _example/              # Skipped (underscore prefix)
+    tenant.yaml
+    system-prompt.md
+  mvp-workflow/
+    tenant.yaml
+    system-prompt.md
 
-1. Il risultato del pre-rendering va in **storage**: richieste crawler successive non devono rieseguire il processo.
-2. **Fallback:** se il processo fallisce o supera il timeout → servire la pagina originale. Meglio una risposta parziale che nessuna risposta.
-3. La scelta implementativa (es. utilizzo di funzionalità server-side JS di Cloudflare) va **motivata nei commenti del codice**.
+agent_memory/tenants/{tenant_id}/{org_id}/   # Isolated LTM + STM
+corpus/tenants/{tenant_id}/{org_id}/          # Isolated documents
+```
 
----
+- **Tenant** = agent role (shared system prompt, configurable tools)
+- **Org** = customer isolation (private LTM, private corpus, private STM)
+- Headers: `X-Agemem-Tenant-ID` (required), `X-Agemem-Org-ID` (optional)
 
-## Documentazione Richiesta
+## Document Ingestion
 
-- **Niente documenti separati.**
-- Commentare il codice dove le scelte non sono ovvie, in particolare:
-  - Logica di classificazione crawler AI (Livello 1)
-  - Regole di costruzione del prompt LLM (Livello 2)
-- Lasciare un **README breve** (questo file) con:
-  - Istruzioni di deploy
-  - Descrizione di cosa fa ogni Worker
+```bash
+# Install with ingestion support
+uv pip install -e ".[ingest]"
 
----
+# Ingest a PDF (docling + GLiNER NER)
+uv run ingest/ingest.py report.pdf
 
-## Assegnazione Sito e Inizio Prova
+# Domain-specific label sets
+uv run ingest/ingest.py paper.pdf research --labels research
+uv run ingest/ingest.py contract.pdf legal --labels legal
+uv run ingest/ingest.py gara.pdf bando --labels edilizia
+```
 
-All'inizio della prova verrà comunicato il sito su cui lavorare tra i tre disponibili. La prova ha una durata complessiva di **5 ore**.
+Built-in label sets: `edilizia` (Italian construction/tenders), `research` (scientific papers), `legal` (contracts).
 
----
+## Testing
 
-## Deployment
+All tests are offline — no LLM calls, no network.
 
-1. Accettare l'invito Cloudflare ricevuto via email
-2. Configurare il Worker nel dashboard Cloudflare
-3. Puntare il Worker sul dominio assegnato come reverse proxy
-4. Verificare il funzionamento tramite la rotta `?debug=llm` (Livello 1)
-5. Monitorare i log per validare i tre livelli
+```bash
+# Core suite
+python -m unittest tests.test_agemem -v
+
+# Full suite (~37 test files)
+pytest tests/ -v
+
+# Specific regression
+python -m unittest tests.test_agemem.TestOrchestrator.test_T20_double_overflow_guard -v
+```
+
+## REPL Commands
+
+| Command | Effect |
+|---------|--------|
+| `/clear` | Reset STM (LTM retained) |
+| `/memory` | Show LTM snapshot |
+| `/stats` | Show STM statistics |
+| `/forget` | Wipe LTM (with confirmation) |
+| `/help` | Show help |
+
+## Project Structure
+
+```
+agemem/
+├── agents/          # Orchestrator, ToolExecutor, MemoryAgent, LearningScorer, LLMClient
+├── api/             # FastAPI REST API with tenant isolation
+├── core/            # Config (AgememConfig), Types, Factory, Tracing, LLM factory
+├── memory/          # LTM store, STM context, Vector index, Retrieval, Introspection
+├── triggers/        # System rules (R1-R5), Memory trigger engine
+├── tools/           # External, Corpus, Email, Browser, Query expansion
+├── skills/          # Keyword-triggered skill detection
+├── prompts/         # YAML frontmatter prompt registry
+├── tenants/         # Multi-tenant registry and configs
+├── tgbot/           # Telegram bot interface
+├── ingest/          # PDF ingestion (docling + GLiNER)
+├── corpus/          # Tenant-isolated document storage
+├── tests/           # ~37 offline test files
+├── docs/            # RFCs, specs, proposals, guides
+└── evaluation/      # Evaluation frameworks (HotpotQA, etc.)
+```
+
+## Reference
+
+Yu, Y., Yao, L., Xie, Y., Tan, Q., Feng, J., Li, Y., & Wu, L. (2026). *Agentic Memory: Learning Unified Long-Term and Short-Term Memory Management for Large Language Model Agents*. arXiv:2601.01885.
+
+## License
+
+See [LICENSE](LICENSE).

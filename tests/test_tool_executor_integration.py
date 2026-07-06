@@ -164,10 +164,10 @@ class TestToolExecutorStandalone:
             })
 
             assert result.success
-            # Verify drift function was called with turns from STM
+            # Verify drift function was called with current_messages from STM
             call_args = mock_drift.call_args
-            assert "recent_turns" in call_args.kwargs
-            assert len(call_args.kwargs["recent_turns"]) <= 10  # Last 10 messages
+            assert "current_messages" in call_args.kwargs
+            assert call_args.kwargs["current_messages"] == mock_messages
 
             # Verify tracer was called
             tracer.log_introspection_trigger.assert_called()

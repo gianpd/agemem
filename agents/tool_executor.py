@@ -402,33 +402,19 @@ class ToolExecutor:
     def _execute_assess_drift(self, arguments: dict) -> str:
         """Execute assess_conversation_drift with access to current state."""
         from memory.ltm_introspection import assess_conversation_drift
-        from memory.ltm_introspection_types import Turn, ConfidenceLevel
+        from memory.ltm_introspection_types import ConfidenceLevel
 
-        current_query = arguments.get("current_query", "")
-        recent_context = arguments.get("recent_context", "")
+        window_turns = arguments.get("window_turns", 3)
 
-        # Get recent messages from STM if not provided
-        if not recent_context:
-            recent_msgs = self._stm.messages()[-4:]  # Last 4 messages
-            recent_context = "\n".join([
-                f"{m.role}: {m.content[:200]}"
-                for m in recent_msgs
-            ])
-
-        # Build turns from STM history
-        turns = [
-            Turn(
-                role=m.role,
-                content=m.content[:500],  # Truncate for efficiency
-                turn_index=getattr(m, 'turn_index', 0),
-                timestamp=getattr(m, 'timestamp', None)
-            )
-            for m in self._stm.messages()[-10:]
-        ]
+        # Get current messages and turn from STM
+        current_messages = self._stm.messages()
+        current_turn = self._stm.current_turn()
 
         result = assess_conversation_drift(
-            current_query=current_query,
-            recent_turns=turns,
+            window_turns=window_turns,
+            against_anchor=True,
+            current_messages=current_messages,
+            current_turn=current_turn,
         )
 
         # Map ConfidenceLevel to float for tracing
@@ -480,11 +466,15 @@ class ToolExecutor:
         query = arguments.get("query", "")
         n_variants = arguments.get("n_variants", 3)
 
+        # Map n_variants to coverage_goals the function understands
+        all_goals = ["technical", "tutorial", "troubleshooting", "conceptual", "reference"]
+        coverage_goals = all_goals[:min(n_variants, len(all_goals))]
+
         result = paraphrase_for_coverage(
-            query=query,
+            core_concept=query,
+            coverage_goals=coverage_goals,
             llm_client=self._llm,
             model=self._config.MEMORY_AGENT_MODEL,
-            n_variants=min(n_variants, 5),
         )
 
         return json.dumps(result.to_dict() if hasattr(result, 'to_dict') else result, indent=2)
@@ -538,6 +528,7 @@ class ToolExecutor:
 
         memories = arguments.get("retrieved_memories", [])
         current_query = arguments.get("current_query", "")
+        relevance_threshold = arguments.get("relevance_threshold", 0.5)
 
         # Convert strings to RetrievedMemory objects
         retrieved = []
@@ -554,10 +545,9 @@ class ToolExecutor:
                 retrieved.append(mem)
 
         result = validate_ltm_relevance(
-            retrieved_memories=retrieved,
-            current_turn_content=current_query,
-            llm_client=self._llm,
-            model=self._config.MEMORY_AGENT_MODEL,
+            candidate_memories=retrieved,
+            recent_messages=self._stm.messages()[-5:] if self._stm else None,
+            relevance_threshold=relevance_threshold,
         )
 
         # Log validation result
@@ -592,9 +582,8 @@ class ToolExecutor:
         attempt.failure_mode = failure_mode
 
         result = refine_retrieval_target(
-            failed_attempt=attempt,
-            llm_client=self._llm,
-            model=self._config.MEMORY_AGENT_MODEL,
+            failed_retrieval=attempt,
+            failure_mode=failure_mode_str.lower(),
         )
 
         return json.dumps(result.to_dict(), indent=2)
@@ -602,20 +591,19 @@ class ToolExecutor:
     def _execute_log_decision(self, arguments: dict) -> str:
         """Execute log_retrieval_decision."""
         from memory.ltm_introspection import log_retrieval_decision
-        from memory.ltm_introspection_types import RetrievalDecision
 
         decision_chain = arguments.get("decision_chain", [])
         utility_score = arguments.get("utility_score", 0.5)
         was_skipped = arguments.get("was_retrieval_skipped", False)
 
-        decision = RetrievalDecision(
-            trigger="->".join(decision_chain),
+        result = log_retrieval_decision(
+            trigger="->".join(decision_chain) if decision_chain else "manual",
+            drift_scores=None,
+            retrieved_memories=[],
             utility_score=utility_score,
             was_retrieved=not was_skipped,
             strategy_used=decision_chain[-1] if decision_chain else "unknown",
         )
-
-        result = log_retrieval_decision(decision)
 
         # Also log to tracer for consistency
         self._get_tracer().log_memory_op(

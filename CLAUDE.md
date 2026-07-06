@@ -12,7 +12,7 @@ AgeMem is an inference-only, privacy-first memory management system for LLM agen
 User Input
     |
     v
-Orchestrator.chat()                    agents/orchestrator.py (~1084 lines)
+Orchestrator.chat()                    agents/orchestrator.py (~1545 lines)
     |
     +--> STM.force_fit()               pre-turn overflow guard
     +--> LTM.search(query)             semantic or overlap retrieval
@@ -70,9 +70,22 @@ All mutations to LTM and STM go through `Orchestrator`. Every other component (r
 | `agents/tool_executor.py` | Deep module: 17 tools across 4 categories (EXTERNAL, CORPUS, INTROSPECTION, PERSISTENCE) |
 | `agents/llm_client.py` | OpenAI-compatible LLM wrapper |
 | `agents/response_handler.py` | Enhanced error recovery and validation |
+| `core/llm_factory.py` | LLMClient factory with OpenRouter/Ollama/llama.cpp detection |
+| `core/tracing.py` | OpenTelemetry tracing for observability |
+| `memory/embedding.py` | Embedding model wrapper (sentence-transformers) |
+| `memory/retrieval.py` | Retrieval pipeline abstraction (semantic + overlap) |
+| `memory/ltm_introspection.py` | 5-tier agent self-management toolkit (drift, confidence, persistence) |
+| `memory/ltm_introspection_tools.py` | Tool implementations for introspection (assess, validate, force) |
+| `memory/ltm_introspection_types.py` | Type contracts for introspection operations |
+| `memory/prezziari_search.py` | Construction price-list search (Prezzario 2026) |
+| `tools/email_tools.py` | Email tools: read_inbox, send_email, reply_to_email |
+| `tools/browser_tools.py` | Browser automation tools (Playwright CDP) |
+| `tools/corpus.py` | Corpus management tools: list, search, grep, read |
+| `tools/query_expansion.py` | LLM-based query expansion for LTM retrieval |
 | `skills/manager.py` | Keyword-triggered skill detection and hint injection |
 | `prompts/` | YAML frontmatter prompt registry with versioning |
 | `tenants/` | Multi-tenant system with file-based registry |
+| `tgbot/` | Telegram bot interface (polling-based, same Orchestrator) |
 | `api/` | FastAPI REST API with tenant isolation |
 
 ## Entry Points
@@ -81,7 +94,8 @@ All mutations to LTM and STM go through `Orchestrator`. Every other component (r
 |-------------|-----------|--------------|
 | `main.py` | `uv run main.py` or `agemem` | Interactive REPL with `/help`, `/tools`, `/memory`, `/stats` |
 | `api/app.py` | `agemem-api` or `./start_server.sh` | FastAPI server on port 8010 |
-| `core/factory.py` | Used by both above | `OrchestratorFactory.build()` / `.from_yaml()` / `.from_config()` |
+| `tgbot/bot.py` | `agemem-tgbot` | Telegram bot (polling-based, same Orchestrator) |
+| `core/factory.py` | Used by all above | `OrchestratorFactory.build()` / `.from_yaml()` / `.from_config()` |
 
 ## Configuration Hierarchy
 
@@ -98,6 +112,14 @@ Priority (highest wins): YAML explicit values > environment variables > `AgememC
 | `LTM_DEDUP_THRESHOLD` | 0.92 | Cosine similarity for semantic dedup |
 | `TRIGGER_EVERY_N_TURNS` | 5 | MemoryAgent review cadence |
 | `LEARNING_SCORE_THRESHOLD_IMMEDIATE` | 0.8 | Skip cadence, promote immediately |
+| `STM_MEMORY_PIN_THRESHOLD` | 0.75 | LTM entries pinned if similarity >= this |
+| `STM_EVICT_THRESHOLD` | 0.30 | relevance_score <= this → FILTER candidate |
+| `CONTEXT_WINDOW_SIZE` | 3 | Recent turns in context-aware retrieval window |
+| `CONTEXT_MIN_SIMILARITY_THRESHOLD` | 0.65 | Min similarity to include in context-aware retrieval |
+| `LTM_DEDUP_OVERLAP_THRESHOLD` | 0.7 | Jaccard threshold for overlap-only dedup |
+| `SEMANTIC_RETRIEVAL_MULTIPLIER` | 3 | Broad-pass multiplier before re-ranking |
+| `DRIFT_LOW_THRESHOLD` / `DRIFT_MEDIUM_THRESHOLD` | 0.3 / 0.7 | Topic drift thresholds for introspection |
+| `CONFIDENCE_HIGH_THRESHOLD` / `CONFIDENCE_LOW_THRESHOLD` | 0.8 / 0.5 | Confidence thresholds for retrieval decisions |
 
 ### Config Sources
 
@@ -303,18 +325,24 @@ For bug fixes:
 
 ```bash
 # Interactive REPL
-uv run main.py
+uv run main.py                    # or: agemem
 
 # API server
-./start_server.sh                # or: agemem-api
+./start_server.sh                 # or: agemem-api
+
+# Telegram bot
+agemem-tgbot                      # polling-based, reads .env for BOT_TOKEN
 
 # Run tests (no LLM required)
 python -m unittest tests.test_agemem -v
 
+# Full test suite
+pytest tests/ -v
+
 # Install dependencies
 uv pip install -e ".[ingest]"
 
-# With semantic search
+# With semantic search (default: enabled)
 ENABLE_SEMANTIC_SEARCH=true uv run main.py
 
 # Specific regression
