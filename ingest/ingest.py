@@ -842,6 +842,14 @@ def write_document(
     short_hash = hashlib.md5(raw_bytes).hexdigest()[:6]
     doc_id = f"{safe_stem}_{short_hash}"
 
+    # Dedup: the doc_id suffix is the content md5 hash, so any existing file
+    # matching *_<short_hash>.md means identical content was already ingested
+    # (possibly under a different filename). Reuse it instead of duplicating.
+    existing = list(corpus_dir.glob(f"*_{short_hash}.md"))
+    if existing:
+        print(f"      [dedup] Identical content already in corpus as {existing[0].stem}; reusing.")
+        return existing[0]
+
     src_hash = "sha256:" + hashlib.sha256(raw_bytes).hexdigest()[:16]
     doc_date = detect_doc_date(markdown, entities)
     page_count = len(re.findall(r'<!-- page \d+ -->', markdown)) or None

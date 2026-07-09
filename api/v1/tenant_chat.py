@@ -383,12 +383,16 @@ async def tenant_corpus_upload(
     corpus_dir = _get_org_corpus(validated_tenant, validated_org)
 
     try:
-        result = ingest_document_to_corpus(
-            path=tmp_path,
-            target_corpus=corpus_dir,
-            doc_type=doc_type,
-            labels=labels,
-            original_filename=filename,
+        loop = asyncio.get_running_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: ingest_document_to_corpus(
+                path=tmp_path,
+                target_corpus=corpus_dir,
+                doc_type=doc_type,
+                labels=labels,
+                original_filename=filename,
+            ),
         )
 
         try:

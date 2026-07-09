@@ -24,6 +24,8 @@ dependencies = [
     "faiss-cpu>=1.13.2",
     "docling>=2.77.0",
     "python-telegram-bot[job-queue]>=22.0",
+    "gliner>=0.2.0",
+    "torch>=2.10.0,<2.11.0",
 ]
 
 [project.optional-dependencies]
@@ -33,7 +35,6 @@ dev = [
 ]
 ingest = [
     "docling>=2.0.0",
-    "gliner>=0.2.0",
     "PyYAML>=6.0.0",
     "PyMuPDF>=1.23.0",
 ]

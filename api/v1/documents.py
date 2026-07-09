@@ -6,6 +6,7 @@ Document ingestion endpoints — including multipart upload for Onyx bridge.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import tempfile
@@ -144,7 +145,7 @@ def get_document(
 
 
 @router.post("/ingest")
-def ingest(req: IngestRequest) -> IngestResponse:
+async def ingest(req: IngestRequest) -> IngestResponse:
     """
     Ingest a document into the Agemem corpus (by file path).
 
@@ -162,10 +163,14 @@ def ingest(req: IngestRequest) -> IngestResponse:
             detail=f"Unsupported file type '{suffix}'. Only .md, .pdf, and .docx are supported.",
         )
 
-    result = ingest_document(
-        path=req.path,
-        doc_type=req.doc_type,
-        labels=req.labels,
+    loop = asyncio.get_running_loop()
+    result = await loop.run_in_executor(
+        None,
+        lambda: ingest_document(
+            path=req.path,
+            doc_type=req.doc_type,
+            labels=req.labels,
+        ),
     )
 
     if result.startswith("Error"):
@@ -220,12 +225,16 @@ async def upload_document(
     user_corpus = _get_user_corpus(validated_user_id)
 
     try:
-        result = ingest_document_to_corpus(
-            path=tmp_path,
-            target_corpus=user_corpus,
-            doc_type=doc_type,
-            labels=labels,
-            original_filename=filename,
+        loop = asyncio.get_running_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: ingest_document_to_corpus(
+                path=tmp_path,
+                target_corpus=user_corpus,
+                doc_type=doc_type,
+                labels=labels,
+                original_filename=filename,
+            ),
         )
 
         # Clean up temp file

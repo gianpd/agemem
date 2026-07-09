@@ -6,6 +6,7 @@ Document upload and query endpoints with per-user corpus isolation.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 import tempfile
@@ -93,11 +94,15 @@ async def upload_document(
 
     # Ingest the document
     try:
-        result = ingest_document_to_corpus(
-            path=tmp_path,
-            target_corpus=user_corpus,
-            doc_type=doc_type,
-            labels=labels,
+        loop = asyncio.get_running_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: ingest_document_to_corpus(
+                path=tmp_path,
+                target_corpus=user_corpus,
+                doc_type=doc_type,
+                labels=labels,
+            ),
         )
 
         # Parse result before cleanup (in case of error)
@@ -189,11 +194,15 @@ async def query_corpus(
 
     # Perform search
     try:
-        raw_results = search_corpus_structured(
-            query=req.query,
-            corpus_path=user_corpus,
-            max_results=req.max_results,
-            search_type=req.search_type,
+        loop = asyncio.get_running_loop()
+        raw_results = await loop.run_in_executor(
+            None,
+            lambda: search_corpus_structured(
+                query=req.query,
+                corpus_path=user_corpus,
+                max_results=req.max_results,
+                search_type=req.search_type,
+            ),
         )
 
         # Convert to QueryResult objects
