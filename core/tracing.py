@@ -45,6 +45,37 @@ from pathlib import Path
 from typing import Any, Optional
 
 
+# ── Debug log content limits ────────────────────────────────────────────────
+# Message content (system/user/assistant) is logged IN FULL by default so the
+# debug log is usable for distillation. Tool RESULTS are capped by default
+# because web_search / fetch_url / read_document can return 20KB+ payloads.
+# Override via env: AGEMEM_DEBUG_MESSAGE_MAX / AGEMEM_DEBUG_TOOL_RESULT_MAX
+# (set to 0 / "none" / "full" for unbounded).
+def _resolve_log_limit(env_var: str, default: Optional[int]) -> Optional[int]:
+    raw = os.environ.get(env_var)
+    if raw is None or raw.strip() == "":
+        return default
+    if raw.strip().lower() in ("0", "none", "unlimited", "full"):
+        return None
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return default
+
+
+DEBUG_MESSAGE_MAX_CHARS: Optional[int] = _resolve_log_limit("AGEMEM_DEBUG_MESSAGE_MAX", None)
+DEBUG_TOOL_RESULT_MAX_CHARS: Optional[int] = _resolve_log_limit("AGEMEM_DEBUG_TOOL_RESULT_MAX", 20000)
+
+
+def _clip_for_log(text: Optional[str], limit: Optional[int]) -> str:
+    """Return text clipped to `limit` chars (None = unbounded). Never raises."""
+    if text is None:
+        return ""
+    if limit is None:
+        return text
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
 # ── Log Record Types ─────────────────────────────────────────────────────────
 
 @dataclass
@@ -403,8 +434,8 @@ class InteractionLogger:
         self._last_message_count = 0
         self._raw_response_logged = False
 
-        # Build input preview
-        input_preview = user_input[:150] + "..." if len(user_input) > 150 else user_input
+        # Build input preview (full text; configurable via AGEMEM_DEBUG_MESSAGE_MAX)
+        input_preview = _clip_for_log(user_input, DEBUG_MESSAGE_MAX_CHARS)
 
         # Log to structured logger
         self._logger.debug(
@@ -617,9 +648,9 @@ class InteractionLogger:
                 content = msg.get("content", "")
 
                 if role == "tool":
-                    # Tool results - show tool name and result size
+                    # Tool results - show tool name and result (capped; full via env)
                     tool_name = msg.get("name", "unknown")
-                    result_preview = content[:80] + "..." if len(content) > 80 else content
+                    result_preview = _clip_for_log(content, DEBUG_TOOL_RESULT_MAX_CHARS)
                     msg_summaries.append(f"  [{actual_idx}] tool:{tool_name} → {result_preview}")
                 elif role == "assistant" and msg.get("tool_calls"):
                     # Assistant requesting tool calls - list tool names
@@ -627,8 +658,8 @@ class InteractionLogger:
                     tool_names = [tc.get("function", {}).get("name", "?") for tc in tool_calls]
                     msg_summaries.append(f"  [{actual_idx}] assistant: calls [{', '.join(tool_names)}]")
                 elif content:
-                    # Regular message - content preview
-                    preview = content[:100] + "..." if len(content) > 100 else content
+                    # Regular message - full content (configurable via AGEMEM_DEBUG_MESSAGE_MAX)
+                    preview = _clip_for_log(content, DEBUG_MESSAGE_MAX_CHARS)
                     msg_summaries.append(f"  [{actual_idx}] {role}: {preview}")
                 else:
                     msg_summaries.append(f"  [{actual_idx}] {role}: [empty]")
@@ -721,9 +752,7 @@ class InteractionLogger:
 
         # Build single-line summary for structured logger
         status = "OK" if success else "FAIL"
-        result_preview = (result or "None")[:100]
-        if result and len(result) > 100:
-            result_preview += "..."
+        result_preview = _clip_for_log(result or "None", DEBUG_TOOL_RESULT_MAX_CHARS)
 
         self._tool_logger.debug(
             f"TOOL:{tool_name} status={status} duration={duration_ms:.1f}ms",
@@ -747,7 +776,7 @@ class InteractionLogger:
 
         self._debug_logger.debug(
             f"[TOOL_EXEC] {tool_name} | status={status} | duration={duration_ms:.1f}ms\n"
-            f"  Args: {json.dumps(arguments, ensure_ascii=False)[:150]}\n"
+            f"  Args: {json.dumps(arguments, ensure_ascii=False)}\n"
             f"  Result: {result_preview}"
             f"{validation_info}"
             f"{f' Error: {error}' if error else ''}"
