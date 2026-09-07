@@ -16,8 +16,8 @@ server:
   reload: false
 
 llm:
-  base_url: "http://localhost:8080"  # "https://openrouter.ai/api"
-  model: "Bonsai-27B-Q1_0.gguf"  # "tencent/hy3:free"  # "google/gemini-3.1-flash-lite-preview"  # "deepseek/deepseek-v4-flash"     # "google/gemini-3-flash-preview"
+  base_url: "https://openrouter.ai/api"
+  model: "z-ai/glm-5.3-flash"  # "tencent/hy3:free"  # "google/gemini-3.1-flash-lite-preview"  # "deepseek/deepseek-v4-flash"     # "google/gemini-3-flash-preview"
   # base_url: "https://openrouter.ai/api"
   # model: "tencent/hy3:free"
   max_tokens: 18000

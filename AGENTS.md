@@ -3,6 +3,8 @@
 > **This is the agent context file.** It distills what an AI coding agent needs to know
 > before modifying this codebase. For full detail, see `CLAUDE.md`.
 > For human-facing docs, see `README.md`.
+> For an evidence-based audit of every reference below (with observed source line numbers
+> and known doc-drift items), see `docs/agemem_codebase.md`.
 
 ## Critical Invariants (DO NOT BREAK)
 
