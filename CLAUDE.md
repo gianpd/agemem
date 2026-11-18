@@ -182,8 +182,8 @@ ToolExecutor is a deep module: inject STM, LTM, LLM, config at construction; cal
 
 ## Critical Invariants
 
-1. **Double-boundary overflow guard**: `force_fit()` runs at turn start AND after assistant response (T20)
-2. **Pinned messages**: System prompt and high-similarity LTM entries are never evicted
+1. **Overflow guard**: `force_fit()` runs at turn start, before every main LLM call (tool loop included), and after the assistant response (T20, T24)
+2. **Pinned messages**: Only the pinned system prompt is immortal. High-similarity LTM entries are pinned for normal FILTER but remain eligible for SUMMARY/hard-drop under pressure (T23)
 3. **LTM deduplication**: Cosine similarity (semantic) or Jaccard overlap (fallback), both configurable
 4. **Thread safety**: LTMStore uses `threading.RLock()`; Orchestrator state is single-threaded per instance
 5. **Persistence**: LTM writes on every mutation; STM writes after every turn

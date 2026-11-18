@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional, Union
@@ -84,11 +85,14 @@ class ResponseHandler:
         llm: LLMClient,
         max_retries: int = 3,
         enable_validation: bool = True,
+        metrics_history_max: int = 200,
     ):
         self._llm = llm
         self._max_retries = max_retries
         self._enable_validation = enable_validation
-        self._metrics_history: list[ResponseMetrics] = []
+        self._metrics_history: deque[ResponseMetrics] = deque(
+            maxlen=max(1, metrics_history_max)
+        )
 
     def get_metrics(self) -> list[ResponseMetrics]:
         """Get response metrics history."""

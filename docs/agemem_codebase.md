@@ -85,7 +85,7 @@ All references below come from root `AGENTS.md` / `CLAUDE.md` (and one from `REA
 | `MemoryAgent.review()`; failures caught & logged | OBSERVED | `agents/memory_agent.py` L126; try/except in `_run_post_turn` `agents/orchestrator.py` L1288–1328. |
 | Learning-scorer graceful fallback to main LLM | OBSERVED | `agents/orchestrator.py` L169: `learning_scorer_llm or llm`; factory comment L255–257. |
 | `MemoryEntry.entry_id` = SHA1 | OBSERVED | `core/types.py` `__post_init__` (sha1 hexdigest, 12 chars). |
-| Pinning: system prompt + `similarity >= STM_MEMORY_PIN_THRESHOLD` never evicted | OBSERVED | `stm_context.retrieve` L185–254; T08 test. |
+| Pinning: only the system prompt is immortal; `similarity >= STM_MEMORY_PIN_THRESHOLD` LTM entries are FILTER-protected but SUMMARY/hard-drop evictable | OBSERVED | `stm_context.retrieve` + `_is_immortal`; T08, T23 tests. |
 | Thread safety via `threading.RLock()` | OBSERVED | `ltm_store.py` L64. |
 | **"17 tools, 4 categories"** | **DRIFT** | `execute()` dispatches **38** names (`tool_executor.py` L757–839); LLM-facing definitions across modules total **34**: corpus 6 + web 3 + email 6 + browser 8 + introspection 11 (verified per `tool_definitions`). Docs' listed tools `read_file`, `list_files`, `browser_screenshot`-only browser set no longer match; `ToolCategory` has no BROWSER (browser tools live under EXTERNAL dispatch). |
 | Retrieval pipeline weights `0.6/0.25/0.15` | **DRIFT** | Code uses `0.5/0.3/0.2` (`memory/retrieval.py` L86, L166–170; overlap path `ltm_store.py` L481, L504). |

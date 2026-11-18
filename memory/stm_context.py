@@ -165,7 +165,11 @@ class STMContext:
             True if a pinned system message was found and updated, False otherwise
         """
         for i, msg in enumerate(self._messages):
-            if msg.role == "system" and msg.is_pinned:
+            if (
+                msg.role == "system"
+                and msg.is_pinned
+                and not (msg.content or "").startswith("[MEMORY:")
+            ):
                 # Create updated message with new content
                 from dataclasses import replace
                 updated_msg = replace(
@@ -195,6 +199,10 @@ class STMContext:
         - relevance_score = entry.similarity_score (not learning_score)
         - is_pinned only when similarity_score >= STM_MEMORY_PIN_THRESHOLD
         - Entries below the pin threshold are still injected but evictable.
+
+        Pinned LTM entries are protected from normal FILTER but are *not*
+        immortal: SUMMARY and emergency hard-drop may compress/remove them.
+        Only the pinned system prompt is never evicted.
 
         Handles both MemoryEntry objects and dict entries for robustness.
         """
@@ -256,31 +264,36 @@ class STMContext:
         trigger: TriggerKind = TriggerKind.SYSTEM_RULE,
     ) -> MemoryOpResult:
         """
-        Summarise the oldest STM_SUMMARY_WINDOW non-pinned messages.
+        Summarise the oldest STM_SUMMARY_WINDOW evictable messages.
+
+        Pinned LTM entries are evictable; only the pinned system prompt is
+        excluded from the summary window.
 
         Requires self._summary_fn to be set (injected by Orchestrator).
         Falls back to a simple concatenation stub if not set, so the system
         never fails — but callers should always inject a real summary_fn.
         """
-        candidates = [m for m in self._messages if not m.is_pinned]
+        candidates = [m for m in self._messages if not self._is_immortal(m)]
         window = candidates[: self._config.STM_SUMMARY_WINDOW]
         if len(window) < 2:
             return MemoryOpResult(
                 op=MemoryOp.SUMMARY,
                 success=False,
                 trigger=trigger,
-                detail="Not enough non-pinned messages to summarise",
+                detail="Not enough evictable messages to summarise",
             )
 
+        # Keep assistant tool_calls and their tool results together.
+        window_ids = self._expand_with_tool_pairs(window)
+        removed = [m for m in self._messages if id(m) in window_ids]
         summary_text = (
-            self._summary_fn(window)
+            self._summary_fn(removed)
             if self._summary_fn
-            else self._fallback_summary(window)
+            else self._fallback_summary(removed)
         )
 
         # Replace the window with a single summarised message
-        window_set = set(id(m) for m in window)
-        self._messages = [m for m in self._messages if id(m) not in window_set]
+        self._messages = [m for m in self._messages if id(m) not in window_ids]
         # Insert the summary at the position of the first removed message
         self._messages.insert(
             0,
@@ -294,12 +307,12 @@ class STMContext:
             ),
         )
 
-        saved = sum(m.token_estimate for m in window)
+        saved = sum(m.token_estimate for m in removed)
         return MemoryOpResult(
             op=MemoryOp.SUMMARY,
             success=True,
             trigger=trigger,
-            detail=f"Compressed {len(window)} messages (~{saved} tokens saved)",
+            detail=f"Compressed {len(removed)} messages (~{saved} tokens saved)",
         )
 
     def filter(
@@ -308,15 +321,17 @@ class STMContext:
         threshold: Optional[float] = None,
     ) -> MemoryOpResult:
         """
-        Drop non-pinned messages whose relevance_score <= threshold.
-        Never drops below STM_MIN_MESSAGES total.
+        Drop evictable messages whose relevance_score <= threshold.
+        Pinned LTM entries are evictable; the pinned system prompt is not.
+        Never drops below STM_MIN_MESSAGES total (except to keep tool pairs
+        together, or in force_fit's over-limit emergency).
         """
         threshold = threshold if threshold is not None else self._config.STM_EVICT_THRESHOLD
         min_keep = self._config.STM_MIN_MESSAGES
 
-        # Separate pinned from eviction candidates
-        pinned = [m for m in self._messages if m.is_pinned]
-        evictable = [m for m in self._messages if not m.is_pinned]
+        # Only the pinned system prompt is immortal. Pinned LTM entries are
+        # normal eviction candidates when their relevance is below threshold.
+        evictable = [m for m in self._messages if not self._is_immortal(m)]
 
         # Sort so highest-relevance are kept
         evictable.sort(key=lambda m: m.relevance_score, reverse=True)
@@ -327,7 +342,7 @@ class STMContext:
             m for m in evictable if m.relevance_score <= threshold
         ][:can_drop]
 
-        drop_ids = set(id(m) for m in to_drop)
+        drop_ids = self._expand_with_tool_pairs(to_drop)
         before = len(self._messages)
         self._messages = [m for m in self._messages if id(m) not in drop_ids]
 
@@ -339,15 +354,80 @@ class STMContext:
             detail=f"Dropped {dropped} low-relevance messages",
         )
 
+    # ── Pin / tool-pair helpers ───────────────────────────────────────────────
+
+    def _is_immortal(self, msg: ContextMessage) -> bool:
+        """Return True only for the pinned system prompt.
+
+        Pinned LTM entries are tagged ``[MEMORY:<id>]``. They are protected
+        from normal FILTER but stay eligible for SUMMARY and hard-drop.
+        """
+        if not msg.is_pinned or msg.role != "system":
+            return False
+        return not (msg.content or "").startswith("[MEMORY:")
+
+    @staticmethod
+    def _tool_call_id(tool_call) -> Optional[str]:
+        if isinstance(tool_call, dict):
+            return tool_call.get("id")
+        return getattr(tool_call, "id", None)
+
+    def _expand_with_tool_pairs(
+        self, messages: list[ContextMessage]
+    ) -> set[int]:
+        """Add paired assistant tool_calls / tool results to a drop set.
+
+        OpenAI requires an assistant ``tool_calls`` message and its ``tool``
+        results to stay together. Dropping one without the other would make
+        the next LLM payload invalid.
+        """
+        drop_ids = {id(m) for m in messages}
+        if not drop_ids:
+            return drop_ids
+
+        tool_results: dict[str, list[ContextMessage]] = {}
+        assistant_calls: dict[str, list[ContextMessage]] = {}
+        for m in self._messages:
+            if m.role == "tool" and m.tool_call_id:
+                tool_results.setdefault(m.tool_call_id, []).append(m)
+            for tc in (m.tool_calls or []):
+                tc_id = self._tool_call_id(tc)
+                if tc_id:
+                    assistant_calls.setdefault(tc_id, []).append(m)
+
+        changed = True
+        while changed:
+            changed = False
+            for m in self._messages:
+                if id(m) not in drop_ids:
+                    continue
+                if m.role == "tool" and m.tool_call_id:
+                    for call in assistant_calls.get(m.tool_call_id, []):
+                        if id(call) not in drop_ids:
+                            drop_ids.add(id(call))
+                            changed = True
+                for tc in (m.tool_calls or []):
+                    tc_id = self._tool_call_id(tc)
+                    if not tc_id:
+                        continue
+                    for result in tool_results.get(tc_id, []):
+                        if id(result) not in drop_ids:
+                            drop_ids.add(id(result))
+                            changed = True
+        return drop_ids
+
     def force_fit(self) -> list[MemoryOpResult]:
         """
         Emergency overflow handler: ensure total tokens < STM_TOKEN_LIMIT.
-        Called automatically before each LLM call.
+        Called automatically before each main LLM call.
 
         Strategy (in order):
           1. FILTER all sub-threshold messages
-          2. SUMMARY if still over warning threshold
-          3. Hard-drop oldest non-pinned messages until under limit
+          2. SUMMARY if still over warning threshold (pinned LTM included)
+          3. Hard-drop oldest evictable messages while keeping STM_MIN_MESSAGES
+          4. Emergency: if still >= 100%, drop the largest evictable message
+             even below STM_MIN_MESSAGES. Only the pinned system prompt is
+             immortal.
         Returns list of ops applied.
         """
         ops: list[MemoryOpResult] = []
@@ -363,22 +443,39 @@ class STMContext:
         if self.stats().utilisation_ratio >= self._config.STM_WARNING_THRESHOLD:
             ops.append(self.summary(trigger=TriggerKind.SYSTEM_RULE))
 
-        # Step 3: hard drop if still over critical
+        # Step 3: hard drop if still over critical, keeping MIN_MESSAGES if possible
         while (
             self.stats().utilisation_ratio >= self._config.STM_CRITICAL_THRESHOLD
             and len(self._messages) > self._config.STM_MIN_MESSAGES
         ):
-            non_pinned = [m for m in self._messages if not m.is_pinned]
-            if not non_pinned:
+            evictable = [m for m in self._messages if not self._is_immortal(m)]
+            if not evictable:
                 break
-            # Drop the oldest non-pinned message
-            oldest = min(non_pinned, key=lambda m: m.turn_index)
-            self._messages.remove(oldest)
+            # Drop the oldest evictable message (and its tool pair, if any)
+            oldest = min(evictable, key=lambda m: m.turn_index)
+            drop_ids = self._expand_with_tool_pairs([oldest])
+            self._messages = [m for m in self._messages if id(m) not in drop_ids]
             ops.append(MemoryOpResult(
                 op=MemoryOp.FILTER,
                 success=True,
                 trigger=TriggerKind.SYSTEM_RULE,
-                detail="Emergency hard-drop oldest non-pinned message",
+                detail="Emergency hard-drop oldest evictable message",
+            ))
+
+        # Step 4: emergency — still at/over the hard limit (e.g. one huge tool
+        # result). Drop the largest evictable message even below MIN_MESSAGES.
+        while self.stats().utilisation_ratio >= 1.0:
+            evictable = [m for m in self._messages if not self._is_immortal(m)]
+            if not evictable:
+                break
+            largest = max(evictable, key=lambda m: m.token_estimate)
+            drop_ids = self._expand_with_tool_pairs([largest])
+            self._messages = [m for m in self._messages if id(m) not in drop_ids]
+            ops.append(MemoryOpResult(
+                op=MemoryOp.FILTER,
+                success=True,
+                trigger=TriggerKind.SYSTEM_RULE,
+                detail="Emergency hard-drop largest evictable message (over hard limit)",
             ))
 
         return ops

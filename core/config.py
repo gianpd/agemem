@@ -131,6 +131,15 @@ class AgememConfig:
     STM_MIN_MESSAGES: int = 4
     """Minimum messages to keep even under critical pressure (last N turns)."""
 
+    TRACE_HISTORY_MAX: int = 200
+    """Maximum TurnTrace records retained per Orchestrator; oldest are dropped first."""
+
+    RESPONSE_METRICS_HISTORY_MAX: int = 200
+    """Maximum ResponseMetrics records retained per ResponseHandler."""
+
+    INTROSPECTION_DECISION_HISTORY_MAX: int = 200
+    """Maximum retrieval decisions retained in the introspection decision history."""
+
     # ── LTM store ─────────────────────────────────────────────────────────────
     LTM_MAX_ENTRIES: int = 500000
     """Maximum entries in the LTM store before least-scored entries are pruned."""

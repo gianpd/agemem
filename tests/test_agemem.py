@@ -29,6 +29,12 @@ T18  Orchestrator – full turn with mock LLM, ops recorded in trace
 T19  Orchestrator – LTM ADD triggered when feedback.score >= threshold
 T20  Orchestrator – no overflow: force_fit called before LLM
 T21  Orchestrator – LTM promotes with fallback content when affected_content empty
+T22  ToolExecutor – readiness check uses correct parameters
+T23  STMContext – pinned LTM entries are summarised, system prompt is immortal
+T24  Orchestrator – force_fit runs before every main LLM call (tool loop)
+T25  Orchestrator – trace history is bounded
+T26  ResponseHandler – metrics history is bounded
+T27  MemoryAgent – summary prompt is bounded per message
 """
 
 import sys
@@ -52,6 +58,8 @@ from triggers.system_rules import SystemRules, RuleID
 from agents.memory_agent import MemoryAgentDecision, LTMOperation
 from agents.orchestrator import Orchestrator
 from agents.llm_client import LLMClient
+from agents.response_handler import ResponseHandler
+from agents.tool_executor import ToolResult
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -570,6 +578,63 @@ class TestSTMContext(unittest.TestCase):
         # Should NOT have doubled
         self.assertEqual(count_before, count_after)
 
+    def test_T23_pinned_ltm_is_summarized_but_system_prompt_is_immortal(self):
+        """Pinned LTM entries must remain evictable; only the system prompt is immortal."""
+        cfg = _cfg(
+            STM_TOKEN_LIMIT=200,
+            STM_WARNING_THRESHOLD=0.5,
+            STM_CRITICAL_THRESHOLD=0.7,
+            STM_MIN_MESSAGES=1,
+            STM_SUMMARY_WINDOW=2,
+        )
+        stm = STMContext(config=cfg, summary_fn=lambda msgs: "compressed")
+        stm.add_message(
+            "system", "SYSTEM PROMPT " + "rule " * 40, is_pinned=True,
+        )
+
+        for i in range(15):
+            stm.retrieve([MemoryEntry(
+                content=f"fact {i} " + "detail " * 40,
+                learning_score=0.9,
+                similarity_score=0.99,
+            )])
+            stm.force_fit()
+
+        stats = stm.stats()
+        self.assertLess(
+            stats.total_tokens, cfg.STM_TOKEN_LIMIT,
+            "force_fit must keep STM under the hard limit even with pinned LTM",
+        )
+        self.assertLessEqual(
+            stats.pinned_count, 2,
+            "Pinned LTM must be bounded (system prompt + at most one recent entry)",
+        )
+        self.assertTrue(any(
+            (m.content or "").startswith("[SUMMARY]")
+            for m in stm.messages()
+        ), "Pinned LTM entries should have been compressed into a SUMMARY")
+        self.assertTrue(any(
+            m.is_pinned and "SYSTEM PROMPT" in (m.content or "")
+            for m in stm.messages()
+        ), "The pinned system prompt must never be evicted")
+
+    def test_T23b_filter_drops_low_relevance_pinned_ltm(self):
+        """Pinned LTM entries are not immortal: FILTER may drop them."""
+        stm = STMContext(config=_cfg(
+            STM_EVICT_THRESHOLD=0.3,
+            STM_MIN_MESSAGES=0,
+        ))
+        stm.add_message("system", "SYSTEM", is_pinned=True, relevance_score=0.0)
+        stm.add_message(
+            "system", "[MEMORY:stale] obsolete",
+            is_pinned=True, relevance_score=0.1,
+        )
+
+        stm.filter()
+
+        contents = [m.content for m in stm.messages()]
+        self.assertEqual(contents, ["SYSTEM"])
+
 
 # ──────────────────────────────────────────────────────────────────────────────
 # T13–T15 – SystemRules
@@ -852,6 +917,123 @@ class TestOrchestrator(unittest.TestCase):
         result_data = json.loads(result.output)
         self.assertIn("should_retrieve", result_data)
         self.assertIn("retrieval_rationale", result_data)
+
+    def test_T24_force_fit_before_every_llm_call_in_tool_loop(self):
+        """A huge tool result must be evicted before the next LLM call."""
+        cfg = _cfg(
+            PERSIST_DIR=None,
+            STM_TOKEN_LIMIT=1500,
+            STM_WARNING_THRESHOLD=0.5,
+            STM_CRITICAL_THRESHOLD=0.7,
+            STM_MIN_MESSAGES=2,
+            STM_SUMMARY_WINDOW=2,
+            LEARNING_SCORE_PROMPT_EVERY_N=999,
+            TRIGGER_EVERY_N_TURNS=999,
+        )
+        mock_client = MagicMock()
+
+        tool_call = MagicMock()
+        tool_call.id = "call_1"
+        tool_call.function.name = "mock_tool"
+        tool_call.function.arguments = "{}"
+
+        first = MagicMock()
+        first.usage = MagicMock(prompt_tokens=10, completion_tokens=5)
+        first.choices = [MagicMock()]
+        first.choices[0].message.content = ""
+        first.choices[0].message.tool_calls = [tool_call]
+
+        second = MagicMock()
+        second.usage = MagicMock(prompt_tokens=10, completion_tokens=5)
+        second.choices = [MagicMock()]
+        second.choices[0].message.content = "final answer"
+        second.choices[0].message.tool_calls = []
+
+        mock_client.chat.completions.create.side_effect = [first, second]
+        llm = LLMClient(mock_client, default_model="test")
+
+        orch = Orchestrator(llm=llm, config=cfg)
+        orch.set_tools([{
+            "type": "function",
+            "function": {"name": "mock_tool", "parameters": {}},
+        }])
+        # Deterministic summary; avoid a nested memory-agent LLM call.
+        orch._stm._summary_fn = lambda msgs: "compressed"
+
+        huge = "TOOL_OUTPUT " + ("x " * 20000)
+        with patch.object(
+            orch._tool_executor, "execute",
+            return_value=ToolResult(output=huge),
+        ):
+            response = orch.chat("do the thing")
+
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
+
+        self.assertEqual(response, "final answer")
+        self.assertEqual(mock_client.chat.completions.create.call_count, 2)
+
+        second_messages = (
+            mock_client.chat.completions.create.call_args_list[1].kwargs["messages"]
+        )
+        payload = " ".join(str(m.get("content") or "") for m in second_messages)
+        self.assertNotIn(
+            "TOOL_OUTPUT", payload,
+            "The huge tool result must be evicted before the next LLM call",
+        )
+        self.assertFalse(
+            any(m.get("role") == "tool" for m in second_messages),
+            "No orphan tool message may remain after eviction",
+        )
+        self.assertLess(
+            TokenCounter().count(payload), cfg.STM_TOKEN_LIMIT,
+            "The payload sent to the LLM must respect STM_TOKEN_LIMIT",
+        )
+
+    def test_T25_trace_history_is_bounded(self):
+        cfg = _cfg(
+            PERSIST_DIR=None,
+            TRACE_HISTORY_MAX=3,
+            LEARNING_SCORE_PROMPT_EVERY_N=999,
+            TRIGGER_EVERY_N_TURNS=999,
+        )
+        orch = Orchestrator(llm=_mock_llm("ok"), config=cfg)
+
+        for i in range(6):
+            orch.chat(f"turn {i}")
+            if orch._post_turn_thread is not None:
+                orch._post_turn_thread.join()
+
+        self.assertEqual(len(orch._traces), 3)
+        self.assertEqual(len(orch.all_traces()), 3)
+        self.assertEqual(orch.last_trace().turn_index, 6)
+
+    def test_T26_metrics_history_is_bounded(self):
+        mock_llm = MagicMock()
+        mock_llm.chat.return_value = "ok"
+        handler = ResponseHandler(mock_llm, metrics_history_max=3)
+
+        for i in range(5):
+            handler.chat_with_recovery(
+                messages=[{"role": "user", "content": f"msg {i}"}],
+            )
+
+        self.assertEqual(len(handler.get_metrics()), 3)
+
+    def test_T27_summary_prompt_is_bounded(self):
+        """A huge message must not blow up the MemoryAgent summary prompt."""
+        from agents.memory_agent import MemoryAgent
+
+        mock_llm = MagicMock()
+        mock_llm.chat.return_value = "summary"
+        agent = MemoryAgent(mock_llm, _cfg())
+
+        agent.summarise_context([
+            ContextMessage(role="tool", content="x" * 100_000, turn_index=1),
+        ])
+
+        prompt = mock_llm.chat.call_args.kwargs["messages"][0]["content"]
+        self.assertLess(len(prompt), 5000)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

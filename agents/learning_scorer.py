@@ -78,7 +78,12 @@ class LearningScorer:
         self._llm = llm
         self._config = config
         self._turns_since_last_collect: int = 0
-        self._response_handler = ResponseHandler(llm, max_retries=2, enable_validation=True)
+        self._response_handler = ResponseHandler(
+            llm,
+            max_retries=2,
+            enable_validation=True,
+            metrics_history_max=config.RESPONSE_METRICS_HISTORY_MAX,
+        )
 
     def should_collect(self, turn_index: int) -> bool:
         """Returns True if it is time to ask for feedback this turn."""

@@ -38,6 +38,7 @@ import re
 import json
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -215,7 +216,12 @@ class Orchestrator:
         self._rules = SystemRules(config)
 
         # Response handler for enhanced error recovery
-        self._response_handler = ResponseHandler(llm, max_retries=2, enable_validation=True)
+        self._response_handler = ResponseHandler(
+            llm,
+            max_retries=2,
+            enable_validation=True,
+            metrics_history_max=config.RESPONSE_METRICS_HISTORY_MAX,
+        )
 
         # STM — restore from disk if available
         self._stm = stm_context or STMContext(
@@ -260,7 +266,9 @@ class Orchestrator:
             )
 
         self._stm_persist_path = stm_path
-        self._traces: list[TurnTrace] = []
+        self._traces: deque[TurnTrace] = deque(
+            maxlen=max(1, config.TRACE_HISTORY_MAX)
+        )
         
         # Tool support
         self._tools: list[dict] = []
@@ -406,6 +414,32 @@ class Orchestrator:
 
     # ── Main public API ───────────────────────────────────────────────────────
 
+    def _prepare_llm_messages(
+        self, ops: Optional[list[MemoryOpResult]] = None
+    ) -> list[dict]:
+        """Enforce the STM token bound immediately before a main LLM call.
+
+        ``force_fit()`` is called here (not only at turn boundaries) because
+        tool results and LTM injections can grow STM inside the tool loop.
+        """
+        overflow_ops = self._stm.force_fit()
+        if ops is not None:
+            ops.extend(overflow_ops)
+        if overflow_ops:
+            tracer = get_tracer()
+            for op in overflow_ops:
+                tracer.log_memory_op(
+                    op_type="PRE_LLM_OVERFLOW_GUARD",
+                    detail=op.detail or "",
+                    success=op.success,
+                    trigger=(
+                        op.trigger.value
+                        if hasattr(op.trigger, "value")
+                        else str(op.trigger)
+                    ),
+                )
+        return self._stm.openai_messages()
+
     def _synthesize_final_response(self) -> str:
         """Tools-off final synthesis when the tool loop hits its iteration cap.
 
@@ -415,11 +449,11 @@ class Orchestrator:
         message if the synthesis call itself fails (graceful degradation).
         """
         self._stm.add_message(
-            role="user", content=_SYNTHESIS_INSTRUCTION, relevance_score=0.0,
+            role="user", content=_SYNTHESIS_INSTRUCTION, relevance_score=1.0,
         )
         try:
             assistant_text, _ = self._response_handler.chat_with_recovery(
-                messages=self._stm.openai_messages(),
+                messages=self._prepare_llm_messages(),
                 max_tokens=self._config.DEFAULT_MAX_TOKENS,
                 temperature=self._config.DEFAULT_TEMPERATURE,
                 tools=None,
@@ -438,12 +472,12 @@ class Orchestrator:
         nothing, so callers always receive some output.
         """
         self._stm.add_message(
-            role="user", content=_SYNTHESIS_INSTRUCTION, relevance_score=0.0,
+            role="user", content=_SYNTHESIS_INSTRUCTION, relevance_score=1.0,
         )
         produced = False
         try:
             token_gen = self._llm.chat_stream(
-                messages=self._stm.openai_messages(),
+                messages=self._prepare_llm_messages(),
                 model=self._config.DEFAULT_MODEL,
                 max_tokens=self._config.DEFAULT_MAX_TOKENS,
                 temperature=self._config.DEFAULT_TEMPERATURE,
@@ -616,7 +650,7 @@ class Orchestrator:
         turn_tool_calls: list[ToolCallTrace] = []  # Track tool calls for this turn
 
         while tool_iterations < max_tool_iterations:
-            messages = self._stm.openai_messages()
+            messages = self._prepare_llm_messages(ops)
             tool_iterations += 1
 
             # Log LLM call
@@ -732,7 +766,7 @@ class Orchestrator:
                 self._stm.add_message(
                     role="assistant",
                     content=None,  # No content when making tool calls
-                    relevance_score=0.2,
+                    relevance_score=0.9,
                     tool_calls=tool_calls_data,
                 )
                 # Add the tool result with proper role and tool_call_id
@@ -807,7 +841,7 @@ class Orchestrator:
                 self._stm.add_message(
                     role="assistant",
                     content=None,
-                    relevance_score=0.2,
+                    relevance_score=0.9,
                     tool_calls=tool_calls_data,
                 )
                 self._stm.add_message(
@@ -996,7 +1030,7 @@ class Orchestrator:
             turn_tool_calls: list[ToolCallTrace] = []
 
             while tool_iterations < max_tool_iterations:
-                messages = self._stm.openai_messages()
+                messages = self._prepare_llm_messages(ops)
                 tool_iterations += 1
 
                 # Use streaming LLM call
@@ -1094,7 +1128,7 @@ class Orchestrator:
                             "arguments": json.dumps(tool_args) if isinstance(tool_args, dict) else str(tool_args),
                         },
                     }]
-                    self._stm.add_message(role="assistant", content=None, relevance_score=0.2, tool_calls=tc_data)
+                    self._stm.add_message(role="assistant", content=None, relevance_score=0.9, tool_calls=tc_data)
                     self._stm.add_message(role="tool", content=result.output, relevance_score=0.9, tool_call_id=tool_call_id)
                     continue
 
@@ -1157,7 +1191,7 @@ class Orchestrator:
                             "arguments": json.dumps(tool_args) if isinstance(tool_args, dict) else str(tool_args),
                         },
                     }]
-                    self._stm.add_message(role="assistant", content=None, relevance_score=0.2, tool_calls=tc_data)
+                    self._stm.add_message(role="assistant", content=None, relevance_score=0.9, tool_calls=tc_data)
                     self._stm.add_message(role="tool", content=result.output, relevance_score=0.9, tool_call_id=tool_call_id)
                     continue
 
@@ -1296,7 +1330,7 @@ class Orchestrator:
             feedback: Optional[LearningFeedback] = None
             if self._scorer.should_collect(turn_after):
                 feedback = self._scorer.collect(
-                    context_messages=self._stm.openai_messages(),
+                    context_messages=self._prepare_llm_messages(),
                     turn_index=turn_after,
                 )
                 if feedback:
@@ -1346,10 +1380,14 @@ class Orchestrator:
 
     def reset_stm(self) -> None:
         """Reset STM context, clearing all messages except the pinned system prompt."""
-        # Find and keep the pinned system message
+        # Find and keep the pinned system message (never a pinned LTM entry)
         pinned_system = None
         for msg in self._stm.messages():
-            if msg.role == "system" and msg.is_pinned:
+            if (
+                msg.role == "system"
+                and msg.is_pinned
+                and not (msg.content or "").startswith("[MEMORY:")
+            ):
                 pinned_system = msg
                 break
         

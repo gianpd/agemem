@@ -23,6 +23,7 @@ from unittest.mock import Mock, patch, MagicMock
 from typing import List
 
 # Import types
+from core.config import get_settings
 from core.types import MemoryEntry, ContextMessage
 from memory.ltm_introspection_types import (
     DriftType, ConfidenceLevel, ExpectedValue, UrgencyLevel,
@@ -1061,6 +1062,23 @@ class TestStateManagement:
 
         history = get_decision_history()
         assert len(history) == 3
+
+    def test_decision_history_is_bounded(self):
+        """The decision history must not grow without bound."""
+        clear_state()
+        max_entries = get_settings().INTROSPECTION_DECISION_HISTORY_MAX
+
+        for i in range(max_entries + 5):
+            log_retrieval_decision(
+                trigger=f"test_{i}",
+                drift_scores=DriftReport(),
+                retrieved_memories=[],
+                utility_score=0.5,
+            )
+
+        history = get_decision_history(limit=max_entries + 10)
+        assert len(history) == max_entries
+        assert history[-1].trigger == f"test_{max_entries + 4}"
 
     def test_clear_state_resets(self):
         """Clear state resets all accumulated state."""

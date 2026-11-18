@@ -8,8 +8,8 @@
 
 ## Critical Invariants (DO NOT BREAK)
 
-1. **Double-boundary overflow guard**: `force_fit()` runs at turn start AND after assistant response (T20)
-2. **Pinned messages**: System prompt and high-similarity LTM entries are never evicted
+1. **Overflow guard**: `force_fit()` runs at turn start, before every main LLM call (tool loop included), and after the assistant response (T20, T24)
+2. **Pinned messages**: Only the pinned system prompt is immortal. High-similarity LTM entries are pinned for normal FILTER but remain eligible for SUMMARY/hard-drop under pressure (T23)
 3. **Orchestrator is the sole writer**: All LTM/STM mutations go through `agents/orchestrator.py`. Rules and agents return decisions, not mutations.
 4. **System rules are pure functions**: No LLM calls, no side effects in `triggers/system_rules.py`
 5. **Every memory op returns `MemoryOpResult`** — preserve this contract
@@ -58,6 +58,7 @@ User Input → Orchestrator.chat()
     ├── STM.force_fit()              # pre-turn guard
     ├── LTM.search()                 # semantic/overlap retrieval
     ├── Tool Loop (repeat until response):
+    │   ├── STM.force_fit()           # pre-LLM guard
     │   ├── LLM call
     │   ├── ToolExecutor.execute()    # 17 tools, 4 categories
     │   └── LoopGuard dedup check
