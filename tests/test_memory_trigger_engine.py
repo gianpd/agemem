@@ -462,13 +462,13 @@ class TestLearningScorerNoTruncation(unittest.TestCase):
     """Regression: affected_content must NOT be hard-truncated to 80 chars.
 
     Previously learning_scorer.py applied [:80], which cut promoted LTM
-    entries mid-word (see the tenant remediation: 38/119 entries truncated).
+    entries mid-word (see the LTM truncation incident: 38/119 entries truncated).
     The LTM_ENTRY_MAX_CHARS cap in the trigger engine is the correct boundary.
     """
 
     def test_long_affected_content_is_not_truncated_to_80(self):
         long_text = (
-            "the tenant is an AI-native construction project management platform "
+            "Acme Construction is an AI-native project management platform "
             "for Italian SMEs with Voice-to-Journal, PDF-to-Gantt, and Cassa Management."
         )
         self.assertGreater(len(long_text), 80, "fixture must exceed 80 chars")

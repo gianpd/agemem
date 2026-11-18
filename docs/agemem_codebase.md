@@ -53,7 +53,7 @@ All references below come from root `AGENTS.md` / `CLAUDE.md` (and one from `REA
 | `prompts/` + `prompts/prompts/*.md` | dir/file | YAML-frontmatter prompt registry w/ versioning (`main-system.md`, `memory-agent.md`). | OBSERVED | `prompts/loader.py` `PromptLoader` L124; frontmatter in both `.md` files (e.g., `prompt_id: main-system`, `version: 2.1.0`). |
 | `tenants/tenant_registry.py` | file | Scans `tenants/*/tenant.yaml`; skips `_`-prefixed dirs. | OBSERVED | underscore check L61–62. |
 | `tenants/_example/{tenant.yaml,system-prompt.md}` | file | Template tenant; `tenant.yaml` has `name`, `system_prompt_path`, commented tool overrides. | OBSERVED | Both files exist. |
-| `tenants/example-tenant/{tenant.yaml,system-prompt.md}` | file | Real tenant example. | OBSERVED | Both files exist (plus `mvp-workflow`, `test-tenant`). |
+| `tenants/mvp-workflow/{tenant.yaml,system-prompt.md}` | file | Example tenant definition. | OBSERVED | Both files exist (plus `_example`, `test-tenant`). |
 | `main.py` | file | Interactive REPL. | OBSERVED | Commands `/help` `/tools` `/memory` `/stats` L529–545; `build_orchestrator()` L156. |
 | `api/app.py` | file | FastAPI server entry (`create_app` L43, `run` L85). | OBSERVED | Port 8010 via `config.yaml` `server.port` L14. |
 | `api/v1/tenant_chat.py` (+ `chat.py`, `chat_stream.py`, `documents.py`, `embed.py`, `retrieval.py`, `quick_chat.py`) | dir/file | REST API with tenant isolation. | OBSERVED | Headers `X-Agemem-Tenant-ID` / `X-Agemem-Org-ID` L167–168, 218–316. |
@@ -61,7 +61,7 @@ All references below come from root `AGENTS.md` / `CLAUDE.md` (and one from `REA
 | `start_server.sh` | file | Start/stop API server; parses config.yaml; port default 8010. | OBSERVED | L38–42. |
 | `config.yaml` | config | API/LLM/learning-scorer/tools/memory/search/browser/tenants/telegram/email config. | OBSERVED | `server.port: 8010` L14; `tenants.max_per_registry: 50` L107. |
 | `.env` | config | Secrets & model overrides. | OBSERVED | Keys include `BASE_URL`, `API_KEY`, `OPENROUTER_API_KEY`, `UWOT_API_KEY`, `TELEGRAM_BOT_TOKEN`, `IONOS_*`; gitignored (`.gitignore` L4). |
-| `agent_memory/tenants/{tenant_id}/{org_id}/` | dir | Isolated LTM+STM persistence per tenant/org. | OBSERVED | Dirs exist (e.g., `example-tenant/org_39…`, `test-tenant/test-org`); path built in `api/v1/tenant_chat.py` L125. |
+| `agent_memory/tenants/{tenant_id}/{org_id}/` | dir | Isolated LTM+STM persistence per tenant/org. | OBSERVED | Dirs exist (e.g., `example-tenant/org_…`, `test-tenant/test-org`); path built in `api/v1/tenant_chat.py` L125. |
 | `corpus/tenants/{tenant_id}/{org_id}/` | dir | Isolated corpus docs per tenant/org. | OBSERVED | Dirs `agemem`, `mvp-workflow`, `test-tenant`, `downstream-tenant` under `corpus/tenants/`. |
 | `tests/test_agemem.py` | file | Core unittest suite w/ T-numbered tests. | OBSERVED | T02 L130, T04 L143, T12 L562, T13 L590/597/603, T14 L610/617, T15 L625/633, T19 L709, T20 L757. |
 | `tests/test_tenant_isolation.py`, `tests/` (24 claimed) | file/dir | Tenant isolation tests. Count drift: **37** `.py` files (36 `test_*.py` + helper `ltm_probe.py`). | OBSERVED (drift) | `ls tests/*.py \| wc -l` = 37. |
@@ -117,7 +117,7 @@ All references below come from root `AGENTS.md` / `CLAUDE.md` (and one from `REA
 - **Languages/tooling:** Python ≥3.10 (uv/hatchling, `pyproject.toml`); heavy deps: openai, sentence-transformers, sqlite-vec, faiss, docling, playwright, fastapi/uvicorn, pandas/pyarrow (Prezzario parquet), python-telegram-bot, torch/gliner. JS only via `package.json` (tiny, node_modules = 1 pkg area) + two large standalone JS generators (`generate_proposal.js`, `generate_GSE_Lab72.js`). Tests: unittest core (`tests/test_agemem.py`) + pytest suite.
 - **Config files:** `config.yaml` (server/llm/scorer/tools/memory/search/browser/tenants/telegram/email), `core/config.py` (`AgememConfig` thresholds + env constants), `.env` (secrets, gitignored), `tenants/*/tenant.yaml` (per-tenant overrides).
 - **State/data dirs (gitignored):** `agent_memory/` (LTM json + sqlite-vec db + STM json; per-tenant subtrees), `corpus/` (+ `corpus/tenants/…`), `logs/`, `output/`, `documents/`.
-- **Notable non-code:** `Prezzario-Articoli-2026*.{pdf,json,parquet}` (construction price list data), `CUDASO_SKILL.md`, `evaluation/`, `ingest/` (docling/GLiNER pipeline), `docs/` (RFCs, research notes), `workflow/`, `posts/`, `.github/` (no workflows present).
+- **Notable non-code:** `Prezzario-Articoli-2026*.{pdf,json,parquet}` (construction price list data), `evaluation/`, `ingest/` (docling/GLiNER pipeline), `docs/` (RFCs, research notes), `workflow/`, `posts/`, `.github/` (no workflows present).
 
 ## 4. Key Modules & Components
 

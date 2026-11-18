@@ -13,7 +13,7 @@ This script:
 
 Usage:
     python scripts/test_skill_loading.py
-    python scripts/test_skill_loading.py --tenant example-tenant
+    python scripts/test_skill_loading.py --tenant mvp-workflow
     python scripts/test_skill_loading.py --verbose
 
 Acceptance Criteria:
@@ -231,7 +231,7 @@ This skill assists with frontend web development. When triggered:
 - Suggest responsive design approaches
 """
 
-    # Skill 3: Labor Tracking (matches example-tenant tenant)
+    # Skill 3: Labor Tracking (domain-specific example)
     labor_skill = """---
 doc_id: labor-tracking-skill
 doc_type: skill
@@ -449,31 +449,7 @@ def run_evaluation_report(results: dict, tenant_id: str) -> None:
     # Overall assessment
     print()
 
-    # Special handling for domain-specific tenants like example-tenant
-    # These tenants have highly specialized system prompts that act as "skills"
-    # A low detection rate for irrelevant queries is actually correct behavior
-    if tenant_id == "example-tenant":
-        # For labor tenants, check if labor-specific messages were handled correctly
-        labor_results = [r for r in results.values() if "labor" in r.get("message", "").lower()
-                        or "muratore" in r.get("message", "").lower()
-                        or "operaio" in r.get("message", "").lower()
-                        or "[CONTESTO CANTIERE]" in r.get("message", "")]
-
-        if labor_results:
-            labor_detected = sum(1 for r in labor_results if r.get("skill_detected"))
-            labor_rate = labor_detected / len(labor_results) if labor_results else 0
-
-            if labor_rate >= 0.5:
-                assessment = colorize("✓ PASS — Tenant-specific skill (labor tracking) correctly executed", "green")
-            else:
-                assessment = colorize("⚠ PARTIAL — Labor skill may need tuning", "yellow")
-
-            print(colorize(f"  Assessment: {assessment}", "bold"))
-            print(colorize(f"  Note: Tenant '{tenant_id}' is domain-specific. Non-labor queries rejected correctly.", "dim"))
-        else:
-            assessment = colorize("⚠ PARTIAL — No labor-specific test messages provided", "yellow")
-            print(colorize(f"  Assessment: {assessment}", "bold"))
-    elif skill_rate >= 0.7:
+    if skill_rate >= 0.7:
         assessment = colorize("✓ PASS — Skill loading system functioning correctly", "green")
         print(colorize(f"  Assessment: {assessment}", "bold"))
     elif skill_rate >= 0.5:
@@ -487,11 +463,7 @@ def run_evaluation_report(results: dict, tenant_id: str) -> None:
     print()
     print(colorize("  Recommendations:", "cyan"))
 
-    if tenant_id == "example-tenant":
-        print(colorize("    • Labor tracking skill working correctly", "dim"))
-        print(colorize("    • Use '_example' tenant for general skill tests", "dim"))
-        print(colorize("    • Tenant correctly rejects non-labor queries", "dim"))
-    elif skill_rate < 0.7:
+    if skill_rate < 0.7:
         print(colorize("    • Check SKILL_DETECTION_ENABLED in config.yaml", "dim"))
         print(colorize("    • Verify corpus directory contains skill documents", "dim"))
         print(colorize("    • Ensure skill_triggers match test message keywords", "dim"))
@@ -511,8 +483,8 @@ def main():
     )
     parser.add_argument(
         "--tenant",
-        default="example-tenant",
-        help="Tenant ID to test (default: example-tenant)",
+        default="mvp-workflow",
+        help="Tenant ID to test (default: mvp-workflow)",
     )
     parser.add_argument(
         "--verbose",
@@ -565,7 +537,7 @@ def main():
         "I need help with Python programming. Can you show me how to write a function?",
         # Web skill trigger
         "How do I create a responsive website with HTML and CSS?",
-        # Labor tracking skill trigger (matches example-tenant)
+        # Labor tracking skill trigger (domain-specific example)
         "[CONTESTO CANTIERE] Project: Test Site. 4 muratori worked 8 hours on SCA-02 today.",
         # General message (should not trigger specific skills)
         "What is the weather like today?",

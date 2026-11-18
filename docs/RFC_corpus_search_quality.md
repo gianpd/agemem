@@ -1,7 +1,7 @@
 # RFC: `corpus_search` retrieval quality (doc_id, scoring, query semantics)
 
 **Status:** RESOLVED (Fixes A, B, C landed & verified live 2026-07-05). Fix D deferred as a tracked epic. See §7 Resolution.
-**Raised by:** downstream tenant (`@tenant-user` profile, downstream consumer)
+**Raised by:** a downstream tenant (`@tenant-user` profile, downstream consumer)
 **Date:** 2026-07-05
 **Scope:** `api/v1/tenant_chat.py::tenant_corpus_search` + `tools/corpus.py::grep_corpus`
 
@@ -25,9 +25,9 @@ Guardian answers + live verification against the original E1–E4 reproducers:
 
 **Untouched (deliberate):** `grep_corpus` AUTO-FIX (still needed by orchestrator query expansion), `read_document`, `read_lines`, `list_documents`.
 
-### Downstream impact (the downstream tenant)
+### Downstream impact (downstream tenant)
 
-No downstream tenant code change required — the client was already correct against the documented contract (real `doc_id`, ranked `score`). The deferred client-side post-filter mentioned in the RFC is **not needed**; A+B+C are sufficient for v1. Fix D remains a real recall gap for the cross-lingual @tenant-user case (Italian persona query vs English-language hydrology sources) — tracked separately when semantic search is unblocked.
+No downstream-tenant code change required — the client was already correct against the documented contract (real `doc_id`, ranked `score`). The deferred client-side post-filter mentioned in the RFC is **not needed**; A+B+C are sufficient for v1. Fix D remains a real recall gap for the cross-lingual @tenant-user case (Italian persona query vs English-language hydrology sources) — tracked separately when semantic search is unblocked.
 
 ---
 
@@ -37,7 +37,7 @@ The tenant corpus **ingest path works correctly** — documents upload, are stor
 and list cleanly via `GET /corpus/documents`. But the **search path has three
 concrete defects and one known gap** that together make `corpus_search` return
 results that do not discriminate, do not rank, and do not identify their source
-document. A downstream agent (the downstream tenant's drafter) that grounds on this
+document. A downstream agent (a tenant's drafter) that grounds on this
 endpoint receives filename-ordered grep lines with fake `doc_id`s instead of
 ranked, traceable hits.
 
@@ -48,7 +48,7 @@ independent, repo-local fixes (§5) ordered from surgical to substantial.
 
 ## Context — why a downstream tenant cares
 
-the downstream tenant (`research/downstream-tenant`) is an autonomous X profile whose Stage-B
+A downstream tenant (`research/downstream-tenant`) is an autonomous X profile whose Stage-B
 **drafter** asks the agemem tenant to draft threads, grounded via
 `corpus_search` + `search_ltm`. The architecture assumes `corpus_search` returns
 *ranked, source-identified* hits the agent can reason over. During a real ingest
@@ -238,7 +238,7 @@ cosine-rank at query time.
    design, or just unfinished? If unfinished, is a TF/coverage score (Fix C)
    acceptable as the v1?
 4. **Is semantic search (RC4/D) on the roadmap** with a target, or
-   indefinitely deferred? the downstream tenant's cross-lingual case (E3) needs it for
+   indefinitely deferred? The downstream tenant's cross-lingual case (E3) needs it for
    full recall, but keyword + AND (A+B+C) is acceptable as a v1 if D is tracked.
 
 ---
@@ -267,9 +267,9 @@ curl -s http://localhost:8010/api/v1/tenant/chat/corpus/search \
 
 ## What the downstream tenant will do regardless
 
-the downstream tenant's ingest + drafting code is correct against the *documented* contract
+The downstream tenant's ingest + drafting code is correct against the *documented* contract
 (real `doc_id`, ranked `score`). It does not work around these defects today.
-If A+B+C are accepted, no the downstream tenant change is needed. If they are declined,
+If A+B+C are accepted, no downstream-tenant change is needed. If they are declined,
 the downstream tenant will add a thin client-side post-filter (parse `doc_id` from snippet,
 drop zero-information hits) — but that belongs in the client only as a last
 resort, hence this RFC first.

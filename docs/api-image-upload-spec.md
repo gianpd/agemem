@@ -163,7 +163,7 @@ IMAGE_B64=$(base64 -w 0 construction_site.jpg)
 curl -X POST http://localhost:8010/api/v1/tenant/chat \
   -H "Content-Type: application/json" \
   -H "X-Agemem-Tenant-ID: example-tenant" \
-  -H "X-Agemem-Org-ID: gianpd" \
+  -H "X-Agemem-Org-ID: tenant-user" \
   -d "{
     \"message\": \"Analyze this construction site photo\",
     \"images\": [\"data:image/jpeg;base64,${IMAGE_B64}\"]
