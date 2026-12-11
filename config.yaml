@@ -67,6 +67,20 @@ mcp:
   enabled: true
   catalog: "mcp_servers/catalog.yaml"
 
+  # AgeMem as an MCP server. Disabled by default.
+  #   stdio: `agemem-mcp` (or `.venv/bin/python -m mcp_server`)
+  #   HTTP:  POST /mcp on this API, bearer token from token_env
+  # Tools: search_memory, memory_stats, list_documents, search_corpus,
+  # read_document, chat. See docs/mcp_server.md.
+  server:
+    enabled: false
+    path: "/mcp"
+    token_env: "AGEMEM_MCP_TOKEN"
+    require_token: true
+    default_user: "mcp"
+    max_sessions: 50
+    chat: true
+
 browser:
   cdp_endpoint: ""       # e.g. "http://localhost:9222"
   connect_over_cdp: false

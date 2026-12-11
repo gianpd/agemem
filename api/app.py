@@ -11,6 +11,7 @@ Usage:
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
@@ -26,6 +27,8 @@ from core.yaml_config import load_config, find_config_path, AgememYAMLConfig
 from core.tracing import init_tracing
 
 VERSION = "0.1.0"
+
+logger = logging.getLogger(__name__)
 
 # ── Load YAML config at import time ────────────────────────────────────────────
 # This makes the config available to all API modules without passing it around.
@@ -70,6 +73,32 @@ def create_app() -> FastAPI:
 
     # Mount API versions
     app.include_router(v1_router, prefix="/api/v1")
+
+    # AgeMem as an MCP server (opt-in). stdio is served by `agemem-mcp`.
+    if _yaml_config.mcp.server.enabled:
+        from mcp_server.factory import build_default_server
+        from mcp_server.http import create_router as create_mcp_router
+
+        mcp_server = build_default_server(
+            _yaml_config, yaml_path=find_config_path()
+        )
+        app.state.agemem_mcp = mcp_server
+        app.include_router(
+            create_mcp_router(
+                mcp_server,
+                path=_yaml_config.mcp.server.path,
+                token_env=_yaml_config.mcp.server.token_env,
+                require_token=_yaml_config.mcp.server.require_token,
+                default_user=_yaml_config.mcp.server.default_user,
+            )
+        )
+        if _yaml_config.mcp.server.require_token and not os.getenv(
+            _yaml_config.mcp.server.token_env
+        ):
+            logger.warning(
+                "MCP server enabled but %s is not set: HTTP requests will be refused",
+                _yaml_config.mcp.server.token_env,
+            )
 
     # Serve Agemem UI as static files
     ui_dir = Path(__file__).resolve().parent.parent / "ui"

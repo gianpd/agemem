@@ -124,11 +124,16 @@ All in `core/types.py`. Add fields at the end to avoid breaking serialized data.
 
 **Adding an MCP server**: edit `mcp_servers/catalog.yaml` (operator-reviewed tools; model names are `mcp__<server>__<tool>`), set the credential env named by `auth.env` (uwot → `UWOT_MCP_TOKEN`), keep `mcp.enabled: true` in `config.yaml`. Tool descriptions and schemas are never taken from the server's `tools/list`.
 
+**Exposing a new tool from the AgeMem MCP server**: implement a `ToolProvider` with a `ToolSpec` JSON schema and return a `ToolResult`, then register it in `mcp_server/factory.py` (or pass `extra_providers`). HTTP mounting is gated by `mcp.server.enabled`; stdio is `python -m mcp_server`. Providers depend on `mcp_server/ports.py` protocols, never on transports. See `docs/mcp_server.md`.
+
 ## Testing
 
 ```bash
 # Core suite (offline, no LLM)
 python -m unittest tests.test_agemem -v
+
+# MCP server/client (offline, no network)
+pytest tests/test_mcp_server.py tests/test_mcp_client.py -q
 
 # Full suite
 pytest tests/ -v

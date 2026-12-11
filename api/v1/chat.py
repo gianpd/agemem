@@ -204,7 +204,7 @@ def chat_ltm_search(
     orch = _get_orchestrator(user_id)
 
     # Search the user's LTM store
-    results = orch._ltm.search(
+    results = orch.search_ltm(
         query=req.query,
         top_k=req.top_k,
         expand_query=req.expand_query,

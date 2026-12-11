@@ -281,7 +281,7 @@ def tenant_ltm_search(
     validated_org = _validate_org_id(org_id, validated_tenant)
     orch = _get_tenant_orchestrator(validated_tenant, validated_org)
 
-    results = orch._ltm.search(
+    results = orch.search_ltm(
         query=req.query,
         top_k=req.top_k,
         expand_query=req.expand_query,

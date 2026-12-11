@@ -48,6 +48,7 @@ from core.types import (
     ContextMessage,
     ContextStats,
     LearningFeedback,
+    MemoryEntry,
     MemoryOp,
     MemoryOpResult,
     TriggerKind,
@@ -1371,6 +1372,16 @@ class Orchestrator:
 
     def ltm_snapshot(self) -> list[dict]:
         return [e.to_dict() for e in self._ltm.all_entries()]
+
+    def search_ltm(
+        self, query: str, top_k: int = 5, *, expand_query: bool | None = None
+    ) -> list[MemoryEntry]:
+        """Read-only ranked LTM retrieval for external interfaces (API, MCP).
+
+        Mutations still happen only inside ``chat``/``_run_post_turn`` so the
+        orchestrator remains the sole writer of STM and LTM.
+        """
+        return self._ltm.search(query=query, top_k=top_k, expand_query=expand_query)
 
     def ltm_entry_count(self) -> int:
         return self._ltm.size()

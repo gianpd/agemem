@@ -19,6 +19,7 @@ import os
 import re
 import time
 import uuid
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -67,6 +68,78 @@ class McpCallResult:
     text: str
     structured: Optional[dict] = None
     is_error: bool = False
+
+
+class McpTransport(ABC):
+    """Wire transport for one MCP JSON-RPC request.
+
+    The client is transport-agnostic: ``HttpMcpTransport`` covers Streamable
+    HTTP, and embedders can add stdio/SSR transports by implementing this
+    interface without touching the catalog or response parsing.
+    """
+
+    @abstractmethod
+    def post(
+        self, server: McpServer, payload: dict, token: str
+    ) -> tuple[str, str]:
+        """Send one request; return ``(body, content_type)``."""
+
+
+class HttpMcpTransport(McpTransport):
+    """One POST per JSON-RPC request over httpx (JSON or SSE answer)."""
+
+    def __init__(self, base_transport: Optional[httpx.BaseTransport] = None):
+        self._base_transport = base_transport
+
+    def post(
+        self,
+        server: McpServer,
+        payload: dict,
+        token: str,
+    ) -> tuple[str, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+        deadline = time.monotonic() + server.timeout_s
+        try:
+            with httpx.Client(
+                timeout=server.timeout_s,
+                follow_redirects=False,
+                transport=self._base_transport,
+            ) as client:
+                with client.stream(
+                    "POST", server.url, json=payload, headers=headers
+                ) as response:
+                    if response.status_code in (401, 403):
+                        raise McpError(
+                            f"the server refused the credential (HTTP {response.status_code})"
+                        )
+                    if 300 <= response.status_code < 400:
+                        raise McpError("the server answered a redirect")
+                    if response.status_code >= 400:
+                        raise McpError(f"the server answered HTTP {response.status_code}")
+
+                    body = bytearray()
+                    for chunk in response.iter_bytes():
+                        if time.monotonic() > deadline:
+                            raise McpError("the call exceeded its time budget")
+                        body.extend(chunk)
+                        if len(body) > server.max_result_bytes:
+                            raise McpError(
+                                f"the response body exceeds {server.max_result_bytes} bytes"
+                            )
+                    return (
+                        bytes(body).decode("utf-8", errors="replace"),
+                        response.headers.get("content-type", ""),
+                    )
+        except httpx.TimeoutException as e:
+            raise McpError("the server did not answer within its time budget") from e
+        except httpx.HTTPError as e:
+            raise McpError(f"the server did not answer: {e}") from e
 
 
 def _catalog_path(path: Optional[str] = None) -> Path:
@@ -265,15 +338,24 @@ def _parse_response(body: str, content_type: str, request_id: str) -> dict:
 
 
 class McpClient:
-    """Stateless transport: one POST = one JSON-RPC request."""
+    """Catalog-driven tool caller; transport errors are ``McpError``."""
 
     def __init__(
         self,
         catalog: McpCatalog,
-        transport: Optional[httpx.BaseTransport] = None,
+        transport: Optional[McpTransport | httpx.BaseTransport] = None,
     ):
         self.catalog = catalog
-        self._transport = transport
+        # Backward compatible: an httpx transport is wrapped, a McpTransport
+        # is used as-is, so custom wires can be injected.
+        if transport is None:
+            self._transport: McpTransport = HttpMcpTransport()
+        elif isinstance(transport, McpTransport):
+            self._transport = transport
+        elif isinstance(transport, httpx.BaseTransport):
+            self._transport = HttpMcpTransport(transport)
+        else:
+            raise TypeError("transport must be an McpTransport or an httpx.BaseTransport")
 
     def call(
         self,
@@ -296,7 +378,7 @@ class McpClient:
             "method": "tools/call",
             "params": {"name": tool.name, "arguments": arguments or {}},
         }
-        body, content_type = self._post(server, payload, token)
+        body, content_type = self._transport.post(server, payload, token)
         answer = _parse_response(body, content_type, request_id)
 
         error = answer.get("error")
@@ -328,53 +410,3 @@ class McpClient:
             structured=structured,
             is_error=bool(result.get("isError")),
         )
-
-    def _post(
-        self,
-        server: McpServer,
-        payload: dict,
-        token: str,
-    ) -> tuple[str, str]:
-        headers = {
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/event-stream",
-        }
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-
-        deadline = time.monotonic() + server.timeout_s
-        try:
-            with httpx.Client(
-                timeout=server.timeout_s,
-                follow_redirects=False,
-                transport=self._transport,
-            ) as client:
-                with client.stream(
-                    "POST", server.url, json=payload, headers=headers
-                ) as response:
-                    if response.status_code in (401, 403):
-                        raise McpError(
-                            f"the server refused the credential (HTTP {response.status_code})"
-                        )
-                    if 300 <= response.status_code < 400:
-                        raise McpError("the server answered a redirect")
-                    if response.status_code >= 400:
-                        raise McpError(f"the server answered HTTP {response.status_code}")
-
-                    body = bytearray()
-                    for chunk in response.iter_bytes():
-                        if time.monotonic() > deadline:
-                            raise McpError("the call exceeded its time budget")
-                        body.extend(chunk)
-                        if len(body) > server.max_result_bytes:
-                            raise McpError(
-                                f"the response body exceeds {server.max_result_bytes} bytes"
-                            )
-                    return (
-                        bytes(body).decode("utf-8", errors="replace"),
-                        response.headers.get("content-type", ""),
-                    )
-        except httpx.TimeoutException as e:
-            raise McpError("the server did not answer within its time budget") from e
-        except httpx.HTTPError as e:
-            raise McpError(f"the server did not answer: {e}") from e

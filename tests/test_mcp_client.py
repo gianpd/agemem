@@ -14,6 +14,7 @@ from tools.mcp_client import (
     McpCatalog,
     McpClient,
     McpError,
+    McpTransport,
     catalog_tool_definitions,
 )
 
@@ -128,6 +129,35 @@ class TestCatalog:
 
 
 class TestClient:
+    def test_custom_transport_interface_is_used(self, catalog_path):
+        """A McpTransport (not only httpx) can be injected — extension point."""
+
+        class StubTransport(McpTransport):
+            def __init__(self):
+                self.payload = None
+
+            def post(self, server, payload, token):
+                self.payload = payload
+                return (
+                    json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": payload["id"],
+                            "result": {
+                                "content": [{"type": "text", "text": "stub"}]
+                            },
+                        }
+                    ),
+                    "application/json",
+                )
+
+        catalog = McpCatalog.load(catalog_path)
+        server, tool = catalog.resolve("mcp__test__echo")
+        transport = StubTransport()
+        result = McpClient(catalog, transport=transport).call(server, tool, {"text": "hi"})
+        assert result.text == "stub"
+        assert transport.payload["method"] == "tools/call"
+
     def test_sse_answer_is_parsed_by_id(self, catalog_path):
         catalog = McpCatalog.load(catalog_path)
         server, tool = catalog.resolve("mcp__test__echo")

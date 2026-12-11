@@ -6,7 +6,7 @@ AgeMem provides unified long-term (LTM) and short-term (STM) memory via a three-
 
 > **Core thesis**: 500 perfectly curated memories on a 9B model outperform 10,000 uncurated RAG chunks on a 70B model.
 
-Three entry points: interactive REPL, FastAPI server, and Telegram bot. All backed by the same `Orchestrator`.
+Four entry points: interactive REPL, FastAPI server, Telegram bot, and MCP server. All backed by the same `Orchestrator`.
 
 ## Quick Start
 
@@ -32,6 +32,7 @@ uv run main.py
 | `agemem` / `uv run main.py` | Interactive REPL with `/help`, `/tools`, `/memory`, `/stats` |
 | `agemem-api` / `./start_server.sh` | FastAPI REST API on port 8010 |
 | `agemem-tgbot` | Telegram bot (polling-based, reads `BOT_TOKEN` from `.env`) |
+| `agemem-mcp` | MCP server over stdio (`python -m mcp_server`) |
 
 ## Architecture
 
@@ -76,6 +77,7 @@ Orchestrator.chat()
 - **LTM introspection** — 5-tier self-management toolkit (drift, confidence, validation, compression, persistence)
 - **Multi-tenant isolation** — Per-tenant system prompts, tool configs, and memory stores
 - **17 tools** across 4 categories: External, Corpus, Introspection, Browser
+- **MCP server** — expose memory, corpus and chat to any MCP client over stdio or Streamable HTTP
 - **Skill detection** — Keyword-triggered domain hints from a YAML prompt registry
 - **Graceful degradation** — Semantic search → overlap fallback, learning scorer → main LLM fallback
 
@@ -88,6 +90,29 @@ Orchestrator.chat()
 | **INTROSPECTION** | `assess_conversation_drift`, `self_assess_confidence`, `validate_ltm_relevance`, `force_memory_persistence`, `validate_memory_commit` |
 | **BROWSER** | `browser_navigate`, `browser_screenshot` |
 | **EMAIL** | `read_inbox`, `send_email`, `reply_to_email` |
+
+## MCP
+
+AgeMem is both an MCP client (remote tools from `mcp_servers/catalog.yaml`)
+and an MCP server:
+
+```bash
+# stdio: launch from Claude Desktop, Cursor or any MCP client
+.venv/bin/python -m mcp_server --user alice
+
+# HTTP: enable mcp.server in config.yaml, then POST /mcp
+# (bearer token from AGEMEM_MCP_TOKEN)
+```
+
+| Tool | Purpose |
+|------|---------|
+| `search_memory` | Ranked LTM retrieval |
+| `memory_stats` | STM/LTM footprint |
+| `list_documents` / `search_corpus` / `read_document` | Corpus access |
+| `chat` | Talk to the agent (the only write path) |
+
+See [`docs/mcp_server.md`](docs/mcp_server.md) for configuration, security and
+extension recipes (custom `ToolProvider`s, ports and transports).
 
 ## Configuration
 
@@ -120,7 +145,8 @@ See `core/config.py` → `AgememConfig` for the full list with docstrings.
 
 | File | Purpose |
 |------|---------|
-| `config.yaml` | API server, LLM endpoints, tool flags, tenant settings |
+| `config.yaml` | API server, LLM endpoints, tool flags, tenant settings, MCP |
+| `mcp_servers/catalog.yaml` | Remote MCP tool servers offered to the agent (operator-reviewed) |
 | `.env` | API keys, model overrides (gitignored) |
 | `tenants/*/tenant.yaml` | Per-tenant system prompt and tool overrides |
 
@@ -168,7 +194,10 @@ All tests are offline — no LLM calls, no network.
 # Core suite
 python -m unittest tests.test_agemem -v
 
-# Full suite (~37 test files)
+# MCP server + client (offline)
+pytest tests/test_mcp_server.py tests/test_mcp_client.py -q
+
+# Full suite (~38 test files)
 pytest tests/ -v
 
 # Specific regression
@@ -194,14 +223,15 @@ agemem/
 ├── core/            # Config (AgememConfig), Types, Factory, Tracing, LLM factory
 ├── memory/          # LTM store, STM context, Vector index, Retrieval, Introspection
 ├── triggers/        # System rules (R1-R5), Memory trigger engine
-├── tools/           # External, Corpus, Email, Browser, Query expansion
+├── tools/           # External, Corpus, Email, Browser, Query expansion, MCP client
+├── mcp_server/      # AgeMem as an MCP server (protocol, tools, transports)
 ├── skills/          # Keyword-triggered skill detection
 ├── prompts/         # YAML frontmatter prompt registry
 ├── tenants/         # Multi-tenant registry and configs
 ├── tgbot/           # Telegram bot interface
 ├── ingest/          # PDF ingestion (docling + GLiNER)
 ├── corpus/          # Tenant-isolated document storage
-├── tests/           # ~37 offline test files
+├── tests/           # ~38 offline test files
 ├── docs/            # RFCs, specs, proposals, guides
 └── evaluation/      # Evaluation frameworks (HotpotQA, etc.)
 ```

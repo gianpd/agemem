@@ -460,6 +460,13 @@ Tool-related configuration in `AgememConfig`:
 | `MCP_CATALOG` | mcp_servers/catalog.yaml | MCP catalog path (relative to repo root) |
 | `FETCH_ONLY_MENTIONED_URLS` | True | Restrict URL fetching |
 
+### 10.1 AgeMem as an MCP server
+
+The same catalog can point at AgeMem itself. AgeMem also exposes its own
+server (`mcp_server/`) over stdio or HTTP: `search_memory`, `memory_stats`,
+corpus tools and `chat`. Configuration lives under `mcp.server` and the full
+guide is [`docs/mcp_server.md`](mcp_server.md).
+
 ## 11. Security Architecture
 
 ### 11.1 Domain and IP Blocking

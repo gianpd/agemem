@@ -40,6 +40,7 @@ ingest = [
 agemem = "main:main"
 agemem-api = "api.app:run"
 agemem-tgbot = "tgbot.bot:main"
+agemem-mcp = "mcp_server.__main__:main"
 
 [build-system]
 requires = ["hatchling"]

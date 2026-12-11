@@ -76,9 +76,23 @@ class MemorySection:
 
 
 @dataclass
+class McpServerSection:
+    """AgeMem as an MCP server (stdio entrypoint or HTTP route)."""
+
+    enabled: bool = False
+    path: str = "/mcp"
+    token_env: str = "AGEMEM_MCP_TOKEN"
+    require_token: bool = True
+    default_user: str = "mcp"
+    max_sessions: int = 50
+    chat: bool = True
+
+
+@dataclass
 class McpSection:
     enabled: bool = False
     catalog: str = "mcp_servers/catalog.yaml"
+    server: McpServerSection = field(default_factory=McpServerSection)
 
 
 @dataclass
@@ -239,9 +253,41 @@ def _parse_memory(raw: dict[str, Any]) -> MemorySection:
 
 def _parse_mcp(raw: dict[str, Any]) -> McpSection:
     s = raw.get("mcp", {}) or {}
+    server_raw = s.get("server", {}) or {}
+    if not isinstance(server_raw, dict):
+        raise ValueError("mcp.server must be a mapping")
+
+    server = McpServerSection(
+        enabled=_resolve_bool(server_raw.get("enabled"), "MCP_SERVER_ENABLED", False),
+        path=_resolve_str(server_raw.get("path"), "MCP_SERVER_PATH", "/mcp"),
+        token_env=_resolve_str(
+            server_raw.get("token_env"), "MCP_SERVER_TOKEN_ENV", "AGEMEM_MCP_TOKEN"
+        ),
+        require_token=_resolve_bool(
+            server_raw.get("require_token"), "MCP_SERVER_REQUIRE_TOKEN", True
+        ),
+        default_user=_resolve_str(
+            server_raw.get("default_user"), "MCP_SERVER_DEFAULT_USER", "mcp"
+        ),
+        max_sessions=_resolve_int(
+            server_raw.get("max_sessions"), "MCP_SERVER_MAX_SESSIONS", 50
+        ),
+        chat=_resolve_bool(server_raw.get("chat"), "MCP_SERVER_CHAT", True),
+    )
+
+    if not server.path.startswith("/") or server.path == "/":
+        raise ValueError("mcp.server.path must start with '/' and not be '/'")
+    if not server.token_env.strip():
+        raise ValueError("mcp.server.token_env must not be empty")
+    if not server.default_user.strip():
+        raise ValueError("mcp.server.default_user must not be empty")
+    if server.max_sessions <= 0:
+        raise ValueError("mcp.server.max_sessions must be positive")
+
     return McpSection(
         enabled=_resolve_bool(s.get("enabled"), "MCP_ENABLED", False),
         catalog=_resolve_str(s.get("catalog"), "MCP_CATALOG", "mcp_servers/catalog.yaml"),
+        server=server,
     )
 
 
