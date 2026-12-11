@@ -36,7 +36,11 @@ class ToolResult:
     stm_injection_data: Optional[list] = None
 
     def __post_init__(self):
-        if self.output.startswith("[TOOL ERROR]"):
+        # web_search returns its own markers when the UWOT search service is
+        # unreachable or disabled. Without recognising them, a failed web search
+        # is misreported as success=True and the failure stays buried in the
+        # tool output (the bot would show a misleading ✅). See tools/web_tools.py.
+        if self.output.startswith(("[TOOL ERROR]", "[WEB SEARCH ERROR]", "[WEB SEARCH DISABLED]")):
             self.success = False
 
 
@@ -64,6 +68,7 @@ class ToolExecutor:
         config: AgememConfig,
         tracer: Optional[Any] = None,
         corpus_path: Optional[Any] = None,
+        global_corpus_path: Optional[Any] = None,
     ):
         """
         Inject all dependencies at construction.
@@ -77,6 +82,9 @@ class ToolExecutor:
             corpus_path: Optional per-user corpus path. When set, all corpus tools
                          search this directory instead of the global CORPUS default.
                          This is how the /chat API isolates documents per user.
+            global_corpus_path: Optional global corpus path for shared documents (skills, etc.)
+                                When set, corpus tools will fallback to this path if the
+                                document is not found in the tenant-specific corpus.
         """
         self._stm = stm
         self._ltm = ltm
@@ -84,6 +92,7 @@ class ToolExecutor:
         self._config = config
         self._tracer = tracer  # None means use get_tracer() lazily
         self._corpus_path = corpus_path
+        self._global_corpus_path = global_corpus_path
 
         # Lazy-loaded tool modules (cached after first import)
         self._web_tools = None
@@ -250,13 +259,92 @@ class ToolExecutor:
         except Exception as e:
             return f"[TOOL ERROR] browser_close failed: {e}"
 
+    # --- Email Tools ---
+
+    def _execute_fetch_email_by_uid(self, arguments: dict) -> str:
+        """Execute fetch_email_by_uid tool."""
+        try:
+            from tools.email_tools import fetch_email_by_uid
+            folder = arguments.get("folder", "INBOX")
+            uid = arguments.get("uid", "")
+            return fetch_email_by_uid(folder=folder, uid=uid)
+        except Exception as e:
+            return f"[TOOL ERROR] fetch_email_by_uid failed: {e}"
+
+    def _execute_read_sent_emails(self, arguments: dict) -> str:
+        """Execute read_sent_emails tool."""
+        try:
+            from tools.email_tools import fetch_emails
+            limit = arguments.get("limit", 20)
+            return fetch_emails(folder="Sent", limit=limit)
+        except Exception as e:
+            return f"[TOOL ERROR] read_sent_emails failed: {e}"
+
+    def _execute_list_email_folders(self, arguments: dict) -> str:
+        """Execute list_email_folders tool."""
+        try:
+            from tools.email_tools import list_folders
+            return list_folders()
+        except Exception as e:
+            return f"[TOOL ERROR] list_email_folders failed: {e}"
+
+    def _execute_read_emails(self, arguments: dict) -> str:
+        """Execute read_emails tool."""
+        try:
+            from tools.email_tools import fetch_emails
+            folder = arguments.get("folder", "INBOX")
+            limit = arguments.get("limit", 20)
+            return fetch_emails(folder=folder, limit=limit)
+        except Exception as e:
+            return f"[TOOL ERROR] read_emails failed: {e}"
+
+    def _execute_send_email(self, arguments: dict) -> str:
+        """Execute send_email tool."""
+        try:
+            from tools.email_tools import send_email
+            to = arguments.get("to", "")
+            subject = arguments.get("subject", "")
+            body = arguments.get("body", "")
+            custom_sender = arguments.get("custom_sender")
+            from_name = arguments.get("from_name")
+            from_email = arguments.get("from_email")
+            return send_email(
+                to=to,
+                subject=subject,
+                body=body,
+                custom_sender=custom_sender,
+                from_name=from_name,
+                from_email=from_email,
+            )
+        except Exception as e:
+            return f"[TOOL ERROR] send_email failed: {e}"
+
+    def _execute_reply_to_email(self, arguments: dict) -> str:
+        """Execute reply_to_email tool."""
+        try:
+            from tools.email_tools import reply_to_email
+            folder = arguments.get("folder", "INBOX")
+            uid = arguments.get("uid", "")
+            body = arguments.get("body", "")
+            from_name = arguments.get("from_name")
+            from_email = arguments.get("from_email")
+            return reply_to_email(
+                folder=folder,
+                uid=uid,
+                body=body,
+                from_name=from_name,
+                from_email=from_email,
+            )
+        except Exception as e:
+            return f"[TOOL ERROR] reply_to_email failed: {e}"
+
     # --- Corpus Tools ---
 
     def _execute_list_documents(self, arguments: dict) -> str:
         """Execute list_documents tool."""
         try:
             from tools.corpus import list_documents
-            return list_documents(corpus_path=self._corpus_path)
+            return list_documents(corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] list_documents failed: {e}"
 
@@ -265,7 +353,7 @@ class ToolExecutor:
         try:
             from tools.corpus import search_metadata
             keyword = arguments.get("keyword", "")
-            return search_metadata(keyword, corpus_path=self._corpus_path)
+            return search_metadata(keyword, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] search_metadata failed: {e}"
 
@@ -275,7 +363,7 @@ class ToolExecutor:
             from tools.corpus import grep_corpus
             pattern = arguments.get("pattern", "")
             context_lines = arguments.get("context_lines", 3)
-            return grep_corpus(pattern, context_lines, corpus_path=self._corpus_path)
+            return grep_corpus(pattern, context_lines, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] grep_corpus failed: {e}"
 
@@ -284,7 +372,17 @@ class ToolExecutor:
         try:
             from tools.corpus import read_document
             doc_id = arguments.get("doc_id", "")
-            return read_document(doc_id, corpus_path=self._corpus_path)
+            offset = arguments.get("offset", 0)
+            limit = arguments.get("limit")
+            truncate_on_byte_limit = arguments.get("truncate_on_byte_limit", False)
+            return read_document(
+                doc_id,
+                offset=offset,
+                limit=limit,
+                truncate_on_byte_limit=truncate_on_byte_limit,
+                corpus_path=self._corpus_path,
+                global_corpus_path=self._global_corpus_path
+            )
         except Exception as e:
             return f"[TOOL ERROR] read_document failed: {e}"
 
@@ -295,7 +393,7 @@ class ToolExecutor:
             doc_id = arguments.get("doc_id", "")
             start_line = arguments.get("start_line", 1)
             end_line = arguments.get("end_line", 75)
-            return read_lines(doc_id, start_line, end_line, corpus_path=self._corpus_path)
+            return read_lines(doc_id, start_line, end_line, corpus_path=self._corpus_path, global_corpus_path=self._global_corpus_path)
         except Exception as e:
             return f"[TOOL ERROR] read_lines failed: {e}"
 
@@ -304,33 +402,19 @@ class ToolExecutor:
     def _execute_assess_drift(self, arguments: dict) -> str:
         """Execute assess_conversation_drift with access to current state."""
         from memory.ltm_introspection import assess_conversation_drift
-        from memory.ltm_introspection_types import Turn, ConfidenceLevel
+        from memory.ltm_introspection_types import ConfidenceLevel
 
-        current_query = arguments.get("current_query", "")
-        recent_context = arguments.get("recent_context", "")
+        window_turns = arguments.get("window_turns", 3)
 
-        # Get recent messages from STM if not provided
-        if not recent_context:
-            recent_msgs = self._stm.messages()[-4:]  # Last 4 messages
-            recent_context = "\n".join([
-                f"{m.role}: {m.content[:200]}"
-                for m in recent_msgs
-            ])
-
-        # Build turns from STM history
-        turns = [
-            Turn(
-                role=m.role,
-                content=m.content[:500],  # Truncate for efficiency
-                turn_index=getattr(m, 'turn_index', 0),
-                timestamp=getattr(m, 'timestamp', None)
-            )
-            for m in self._stm.messages()[-10:]
-        ]
+        # Get current messages and turn from STM
+        current_messages = self._stm.messages()
+        current_turn = self._stm.current_turn()
 
         result = assess_conversation_drift(
-            current_query=current_query,
-            recent_turns=turns,
+            window_turns=window_turns,
+            against_anchor=True,
+            current_messages=current_messages,
+            current_turn=current_turn,
         )
 
         # Map ConfidenceLevel to float for tracing
@@ -382,11 +466,15 @@ class ToolExecutor:
         query = arguments.get("query", "")
         n_variants = arguments.get("n_variants", 3)
 
+        # Map n_variants to coverage_goals the function understands
+        all_goals = ["technical", "tutorial", "troubleshooting", "conceptual", "reference"]
+        coverage_goals = all_goals[:min(n_variants, len(all_goals))]
+
         result = paraphrase_for_coverage(
-            query=query,
+            core_concept=query,
+            coverage_goals=coverage_goals,
             llm_client=self._llm,
             model=self._config.MEMORY_AGENT_MODEL,
-            n_variants=min(n_variants, 5),
         )
 
         return json.dumps(result.to_dict() if hasattr(result, 'to_dict') else result, indent=2)
@@ -440,6 +528,7 @@ class ToolExecutor:
 
         memories = arguments.get("retrieved_memories", [])
         current_query = arguments.get("current_query", "")
+        relevance_threshold = arguments.get("relevance_threshold", 0.5)
 
         # Convert strings to RetrievedMemory objects
         retrieved = []
@@ -456,10 +545,9 @@ class ToolExecutor:
                 retrieved.append(mem)
 
         result = validate_ltm_relevance(
-            retrieved_memories=retrieved,
-            current_turn_content=current_query,
-            llm_client=self._llm,
-            model=self._config.MEMORY_AGENT_MODEL,
+            candidate_memories=retrieved,
+            recent_messages=self._stm.messages()[-5:] if self._stm else None,
+            relevance_threshold=relevance_threshold,
         )
 
         # Log validation result
@@ -494,9 +582,8 @@ class ToolExecutor:
         attempt.failure_mode = failure_mode
 
         result = refine_retrieval_target(
-            failed_attempt=attempt,
-            llm_client=self._llm,
-            model=self._config.MEMORY_AGENT_MODEL,
+            failed_retrieval=attempt,
+            failure_mode=failure_mode_str.lower(),
         )
 
         return json.dumps(result.to_dict(), indent=2)
@@ -504,20 +591,19 @@ class ToolExecutor:
     def _execute_log_decision(self, arguments: dict) -> str:
         """Execute log_retrieval_decision."""
         from memory.ltm_introspection import log_retrieval_decision
-        from memory.ltm_introspection_types import RetrievalDecision
 
         decision_chain = arguments.get("decision_chain", [])
         utility_score = arguments.get("utility_score", 0.5)
         was_skipped = arguments.get("was_retrieval_skipped", False)
 
-        decision = RetrievalDecision(
-            trigger="->".join(decision_chain),
+        result = log_retrieval_decision(
+            trigger="->".join(decision_chain) if decision_chain else "manual",
+            drift_scores=None,
+            retrieved_memories=[],
             utility_score=utility_score,
             was_retrieved=not was_skipped,
             strategy_used=decision_chain[-1] if decision_chain else "unknown",
         )
-
-        result = log_retrieval_decision(decision)
 
         # Also log to tracer for consistency
         self._get_tracer().log_memory_op(
@@ -736,6 +822,18 @@ class ToolExecutor:
                 output = self._execute_validate_memory_commit(arguments)
             elif name == "log_persistence_failure":
                 output = self._execute_log_persistence_failure(arguments)
+            elif name == "read_emails":
+                output = self._execute_read_emails(arguments)
+            elif name == "fetch_email_by_uid":
+                output = self._execute_fetch_email_by_uid(arguments)
+            elif name == "read_sent_emails":
+                output = self._execute_read_sent_emails(arguments)
+            elif name == "list_email_folders":
+                output = self._execute_list_email_folders(arguments)
+            elif name == "send_email":
+                output = self._execute_send_email(arguments)
+            elif name == "reply_to_email":
+                output = self._execute_reply_to_email(arguments)
             else:
                 output = f"[TOOL ERROR] Unknown tool: {name}"
 

@@ -21,7 +21,7 @@ Environment variables (all optional, with defaults):
     OPENAI_API_KEY      Fallback API key for OpenAI-compatible endpoints
 
     OPENROUTER_API_KEY      API key for learning scorer (required for learning feedback)
-    LEARNING_SCORER_MODEL   Model for learning feedback (default: google/gemini-3-flash-preview)
+    LEARNING_SCORER_MODEL   Model for learning feedback (default: google/gemini-3.1-flash-lite)
 
 Deprecated (still supported for backward compatibility):
     LLAMA_HOST          Use BASE_URL instead

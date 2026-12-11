@@ -1,10 +1,11 @@
 __pycache__/
 .pytest_cache/
 .env
-.env*.
+.env*
 __pytest__
 .venv/
 .claude
+node_modules/
 
 *.json
 *.jsonr
@@ -13,6 +14,7 @@ __pytest__
 *.db
 *.png
 *.parquet
+*.js
 
 documents/
 corpus/
@@ -24,3 +26,16 @@ workflow/
 logs/
 posts/
 evaluation/results/
+
+# Generated client/business artifacts
+outputs/
+labor-tracking/
+docs/progress-tasks/
+
+# Only the generic tenant examples are tracked.
+tenants/*
+!tenants/_example/
+!tenants/mvp-workflow/
+!tenants/test-tenant/
+!tenants/tenant_registry.py
+!tenants/__init__.py

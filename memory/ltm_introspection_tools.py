@@ -26,16 +26,13 @@ ASSESS_CONVERSATION_DRIFT_TOOL = {
         "parameters": {
             "type": "object",
             "properties": {
-                "current_query": {
-                    "type": "string",
-                    "description": "The most recent user message."
-                },
-                "recent_context": {
-                    "type": "string",
-                    "description": "Last 2-3 turns of conversation for comparison."
+                "window_turns": {
+                    "type": "integer",
+                    "description": "Number of recent turns to analyze for drift (default 3).",
+                    "default": 3
                 }
             },
-            "required": ["current_query"]
+            "required": []
         }
     }
 }
@@ -52,10 +49,14 @@ ARE_YOU_READY_TO_GET_IN_CONTEXT_LTM_TOOL = {
         "parameters": {
             "type": "object",
             "properties": {
-                "current_query": {"type": "string"},
-                "current_confidence": {
-                    "type": "number",
-                    "description": "Your current confidence level (0.0-1.0)."
+                "current_query": {
+                    "type": "string",
+                    "description": "The query being considered for retrieval."
+                },
+                "urgency": {
+                    "type": "string",
+                    "enum": ["blocking", "helpful", "exploratory"],
+                    "description": "How urgent the retrieval need is (default: 'helpful')."
                 }
             },
             "required": ["current_query"]

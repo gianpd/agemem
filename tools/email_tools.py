@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 # ── Configuration from environment ─────────────────────────────────────────
 
-EMAIL_ADDRESS = os.environ.get("IONOS_EMAIL", "info@kennydb.store")
+EMAIL_ADDRESS = os.environ.get("IONOS_EMAIL", "")
 EMAIL_PASSWORD = os.environ.get("IONOS_PASSWORD", "")
 IMAP_HOST = os.environ.get("IONOS_IMAP_HOST", "imap.ionos.com")
 IMAP_PORT = int(os.environ.get("IONOS_IMAP_PORT", "993"))

@@ -1,0 +1,5 @@
+name: "Test Tenant - Gemini"
+system_prompt_path: "system-prompt.md"
+llm:
+  model: "google/gemini-3.1-flash-lite-preview"
+  temperature: 0.3

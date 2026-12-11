@@ -22,6 +22,7 @@ from bs4 import BeautifulSoup, Comment
 from core.config import (
     UWOT_SEARCH_ENABLED,
     UWOT_SEARCH_SERVICE_URL,
+    UWOT_SEARCH_TIMEOUT,
     FETCH_ONLY_MENTIONED_URLS,
     FETCH_ALLOW_LOCALHOST,
 )
@@ -741,7 +742,7 @@ async def fetch_url(
                 break
 
             # Check final status
-            if response.status_code != 200:
+            if response.status_code not in (200, 202, 203, 204):
                 return f"[FETCH URL ERROR] HTTP {response.status_code}"
 
             # Check content length
@@ -926,7 +927,7 @@ async def web_search(
     }
     
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=UWOT_SEARCH_TIMEOUT) as client:
             response = await client.post(
                 f"{UWOT_SEARCH_SERVICE_URL}/api/v1/search",
                 json=payload,

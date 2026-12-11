@@ -121,6 +121,9 @@ class OrchestratorFactory:
         cls,
         yaml_path: Optional[Path] = None,
         persist_dir: Optional[Path] = None,
+        corpus_path: Optional[Path] = None,
+        tools_override: Optional[list[dict]] = None,
+        llm_override: Optional[dict[str, str | int | float]] = None,
     ) -> Orchestrator:
         """Build an Orchestrator from a YAML config file.
 
@@ -133,6 +136,11 @@ class OrchestratorFactory:
                        or falls back to config.yaml in the project root.
             persist_dir: Optional override for persist_dir (e.g. per-user isolation).
                          If None, uses the value from the YAML config.
+            corpus_path: Explicit corpus directory override. If None, derived from
+                         persist_dir using the users/tenants convention.
+            tools_override: Custom tool list to use instead of YAML-resolved tools.
+            llm_override: Optional LLM config override (model, temperature, max_tokens).
+                          Used for per-tenant model selection.
 
         Returns:
             Configured Orchestrator instance.
@@ -140,9 +148,21 @@ class OrchestratorFactory:
         cfg = load_config(yaml_path)
 
         # Create LLM clients from YAML config
-        from core.llm_factory import LLMClientFactory
+        from core.llm_factory import LLMClientFactory, LLMConfig
 
         main_llm_config = to_llm_config(cfg)
+
+        # Apply tenant-level LLM override if provided
+        if llm_override:
+            main_llm_config = LLMConfig(
+                base_url=llm_override.get("base_url", main_llm_config.base_url),
+                model=llm_override.get("model", main_llm_config.model),
+                max_tokens=llm_override.get("max_tokens", main_llm_config.max_tokens),
+                temperature=llm_override.get("temperature", main_llm_config.temperature),
+                api_key=llm_override.get("api_key", main_llm_config.api_key),
+                timeout=llm_override.get("timeout", main_llm_config.timeout),
+            )
+
         factory = LLMClientFactory(main_llm_config)
         main_llm = factory.create()
 
@@ -169,14 +189,15 @@ class OrchestratorFactory:
         overrides = to_config_overrides(cfg)
         config = cls._build_config(factory_config, resolved_persist, overrides)
 
-        # Resolve tools from YAML flags
-        tools = resolve_tool_list(cfg)
+        # Resolve tools: explicit override > YAML flags
+        tools = tools_override if tools_override is not None else resolve_tool_list(cfg)
 
         # Build orchestrator
         orch = Orchestrator(
             llm=main_llm,
             config=config,
             learning_scorer_llm=learning_scorer_llm,
+            corpus_path=corpus_path,
         )
         orch.set_tools(tools)
         return orch
@@ -304,5 +325,12 @@ class OrchestratorFactory:
             from tools.web_tools import tool_definitions as web_tools
             from tools.browser_tools import tool_definitions as browser_tools
             result = web_tools + browser_tools + result
+
+        # Email tools are included if IONOS_EMAIL + IONOS_PASSWORD are configured
+        # (or if the YAML path sets tools.email = true)
+        import os
+        if os.getenv("IONOS_EMAIL") and os.getenv("IONOS_PASSWORD"):
+            from tools.email_tools import tool_definitions as email_tools
+            result = result + email_tools
 
         return result

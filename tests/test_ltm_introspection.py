@@ -23,6 +23,7 @@ from unittest.mock import Mock, patch, MagicMock
 from typing import List
 
 # Import types
+from core.config import get_settings
 from core.types import MemoryEntry, ContextMessage
 from memory.ltm_introspection_types import (
     DriftType, ConfidenceLevel, ExpectedValue, UrgencyLevel,
@@ -301,6 +302,51 @@ class TestAreYouReadyToGetInContextLTM:
 
         assert assessment.drift_report is not None
         assert assessment.confidence_report is not None
+
+    def test_does_not_embed_introspection_json_or_tool_results(self, mock_ltm_store):
+        """Regression: non-user messages (e.g. assess_drift JSON tool output,
+        memory dumps) must never be joined into the LTM search query.
+
+        Previously the last 3 messages were joined with no role filter, leaking
+        introspection JSON into ltm_store.search() -> embed_text() and causing
+        GPU OOM on ~50k-char payloads.
+        """
+        import json
+
+        # A large JSON blob mimicking the assess_conversation_drift tool result
+        # that the LLM receives and that lands in STM as a tool message.
+        drift_json = json.dumps({
+            "topic_drift_score": 0.0,
+            "intent_delta": None,
+            "entity_continuity": 0.0,
+            "drift_type": "none",
+            "padding": "x" * 40000,
+        }, indent=2)
+
+        messages = [
+            ContextMessage(role="user", content="How do I deploy FastAPI?", turn_index=1),
+            ContextMessage(role="assistant", content="Let me assess drift.", turn_index=2),
+            # Non-user message carrying the huge introspection JSON.
+            ContextMessage(role="tool", content=drift_json, turn_index=3),
+        ]
+
+        are_you_ready_to_get_in_context_ltm(
+            query="How do I deploy FastAPI?",
+            urgency="helpful",
+            current_messages=messages,
+            ltm_store=mock_ltm_store,
+        )
+
+        # self_assess_confidence forwards context_text to ltm_store.search().
+        mock_ltm_store.search.assert_called()
+        searched_query = mock_ltm_store.search.call_args.args[0]
+
+        # The introspection JSON must not leak into the search query...
+        assert "topic_drift_score" not in searched_query
+        assert "padding" not in searched_query
+        # ...and the query must stay small (user content only).
+        assert len(searched_query) < 1000
+        assert "deploy FastAPI" in searched_query
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1016,6 +1062,23 @@ class TestStateManagement:
 
         history = get_decision_history()
         assert len(history) == 3
+
+    def test_decision_history_is_bounded(self):
+        """The decision history must not grow without bound."""
+        clear_state()
+        max_entries = get_settings().INTROSPECTION_DECISION_HISTORY_MAX
+
+        for i in range(max_entries + 5):
+            log_retrieval_decision(
+                trigger=f"test_{i}",
+                drift_scores=DriftReport(),
+                retrieved_memories=[],
+                utility_score=0.5,
+            )
+
+        history = get_decision_history(limit=max_entries + 10)
+        assert len(history) == max_entries
+        assert history[-1].trigger == f"test_{max_entries + 4}"
 
     def test_clear_state_resets(self):
         """Clear state resets all accumulated state."""

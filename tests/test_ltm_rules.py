@@ -253,16 +253,22 @@ class TestLTM05LearningScoreCollection(unittest.TestCase):
 
         # Turn 1 - no learning score
         orch.chat("Message 1")
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
         trace1 = orch.last_trace()
         self.assertIsNone(trace1.feedback, "No feedback at turn 1")
 
         # Turn 2 - no learning score
         orch.chat("Message 2")
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
         trace2 = orch.last_trace()
         self.assertIsNone(trace2.feedback, "No feedback at turn 2")
 
         # Turn 3 - should collect learning score
         orch.chat("Message 3")
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
         trace3 = orch.last_trace()
         self.assertIsNotNone(trace3.feedback, "Feedback should be collected at turn 3")
         self.assertEqual(trace3.feedback.score, 0.80)
@@ -287,6 +293,8 @@ class TestLTM06LTMAddOnThreshold(unittest.TestCase):
         orch = Orchestrator(llm=llm, config=cfg)
 
         orch.chat("Test message with important information")
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
         trace = orch.last_trace()
 
         # Check for ADD operation from learning score
@@ -311,6 +319,8 @@ class TestLTM06LTMAddOnThreshold(unittest.TestCase):
         orch = Orchestrator(llm=llm, config=cfg)
 
         orch.chat("Test message")
+        if orch._post_turn_thread is not None:
+            orch._post_turn_thread.join()
         trace = orch.last_trace()
 
         # Check no ADD from learning score

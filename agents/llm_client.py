@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Generator, Optional, Union
 
 # Import JSON utilities from core module
 from core.json_utils import (
@@ -672,6 +672,137 @@ class LLMClient:
         except JSONParseError:
             # Re-raise with more context
             raise
+
+    # ── Streaming ─────────────────────────────────────────────────────────────
+
+    def chat_stream(
+        self,
+        messages: list[dict],
+        model: Optional[str] = None,
+        max_tokens: int = 1024,
+        temperature: Optional[float] = None,
+        tools: Optional[list[dict]] = None,
+        timeout: float = 300.0,
+    ) -> Generator[Union[str, "ToolCallResponse", "TextToolCallResponse"], None, None]:
+        """
+        Streaming chat completion.
+
+        Yields:
+            str chunks for text tokens
+            ToolCallResponse when a tool call is detected in the stream
+            TextToolCallResponse for text-based tool calls
+
+        Raises RuntimeError after exhausting retries.
+        """
+        model = model or self._model
+        kwargs: dict = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "temperature": temperature if temperature is not None else self._temperature,
+            "timeout": timeout,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        if tools:
+            kwargs["tools"] = tools
+            kwargs["tool_choice"] = "auto"
+
+        last_exc: Optional[Exception] = None
+        retries = 1  # fewer retries for streaming
+
+        for attempt in range(retries + 1):
+            try:
+                stream = self._client.chat.completions.create(**kwargs)
+                self._total_calls += 1
+
+                # Accumulators for streaming tool call detection
+                tool_call_acc: dict[int, dict] = {}  # index -> {id, name, arguments}
+                accumulated_content = ""
+                usage_info = None
+
+                for chunk in stream:
+                    # Track usage if present (some providers send it)
+                    usage = getattr(chunk, "usage", None)
+                    if usage:
+                        usage_info = usage
+                        self._total_tokens_in += getattr(usage, "prompt_tokens", 0)
+                        self._total_tokens_out += getattr(usage, "completion_tokens", 0)
+
+                    choices = getattr(chunk, "choices", None)
+                    if not choices or len(choices) == 0:
+                        continue
+
+                    delta = getattr(choices[0], "delta", None)
+                    if delta is None:
+                        continue
+
+                    finish_reason = getattr(choices[0], "finish_reason", None)
+
+                    # Handle tool call deltas (API-native tool calls)
+                    tc_deltas = getattr(delta, "tool_calls", None)
+                    if tc_deltas:
+                        for tc_delta in tc_deltas:
+                            idx = getattr(tc_delta, "index", 0)
+                            if idx not in tool_call_acc:
+                                tool_call_acc[idx] = {
+                                    "id": "",
+                                    "name": "",
+                                    "arguments": "",
+                                }
+                            if hasattr(tc_delta, "id") and tc_delta.id:
+                                tool_call_acc[idx]["id"] = tc_delta.id
+                            if hasattr(tc_delta, "function") and tc_delta.function:
+                                func = tc_delta.function
+                                if hasattr(func, "name") and func.name:
+                                    tool_call_acc[idx]["name"] += func.name
+                                if hasattr(func, "arguments") and func.arguments:
+                                    tool_call_acc[idx]["arguments"] += func.arguments
+
+                    # Handle text content delta
+                    content = getattr(delta, "content", None)
+                    if content:
+                        accumulated_content += content
+                        yield content
+
+                    # End of stream — check for tool calls (accumulated) and text-based tool calls
+                    if finish_reason == "stop" or finish_reason == "tool_calls":
+                        # First, yield API-native tool calls accumulated from deltas
+                        if tool_call_acc:
+                            for idx in sorted(tool_call_acc.keys()):
+                                tc = tool_call_acc[idx]
+                                name = tc["name"].strip()
+                                if not name or not isinstance(name, str):
+                                    continue
+                                # Build a mock tool call object
+                                mock_tc = type('ToolCall', (), {
+                                    'id': tc["id"],
+                                    'type': 'function',
+                                    'function': type('Function', (), {
+                                        'name': name,
+                                        'arguments': tc["arguments"],
+                                    })(),
+                                })()
+                                yield ToolCallResponse(mock_tc)
+                                return
+                        # Then check for text-based tool calls in accumulated content
+                        if tools and accumulated_content:
+                            text_tool_calls = detect_text_tool_calls(accumulated_content)
+                            if text_tool_calls:
+                                yield TextToolCallResponse(text_tool_calls[0])
+                                return
+
+                return
+
+            except Exception as exc:
+                # Don't retry on tool calls - let them propagate
+                if isinstance(exc, (ToolCallResponse, TextToolCallResponse)):
+                    raise
+                last_exc = exc
+                if attempt < retries:
+                    time.sleep(1.5 ** attempt)
+
+        raise RuntimeError(f"LLM streaming call failed after {retries + 1} attempts: {last_exc}")
 
     # ── Stats ─────────────────────────────────────────────────────────────────
 

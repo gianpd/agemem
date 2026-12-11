@@ -121,7 +121,12 @@ class MemoryAgent:
     ) -> None:
         self._llm = llm
         self._config = config
-        self._response_handler = ResponseHandler(llm, max_retries=2, enable_validation=True)
+        self._response_handler = ResponseHandler(
+            llm,
+            max_retries=2,
+            enable_validation=True,
+            metrics_history_max=config.RESPONSE_METRICS_HISTORY_MAX,
+        )
 
     def review(
         self,
@@ -166,8 +171,10 @@ class MemoryAgent:
         """
         if not messages:
             return ""
+        # Cap each message so a single huge tool result cannot blow up the
+        # summary prompt (and therefore the summary LLM call).
         formatted = "\n".join(
-            f"[{m.role}] (turn {m.turn_index}): {m.content}"
+            f"[{m.role}] (turn {m.turn_index}): {(m.content or '')[:2000]}"
             for m in messages
         )
         prompt = (

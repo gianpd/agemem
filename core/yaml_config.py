@@ -46,7 +46,7 @@ class LLMSection:
 class LearningScorerSection:
     enabled: bool = True
     base_url: str = "https://openrouter.ai/api"
-    model: str = "google/gemini-3-flash-preview"
+    model: str = "google/gemini-3.1-flash-lite"
     api_key: Optional[str] = None
     max_tokens: int = 1024
     temperature: float = 0.1
@@ -58,6 +58,7 @@ class ToolsSection:
     browser: bool = True
     corpus: bool = True
     introspection: bool = True
+    email: bool = False  # Disabled by default — requires IONOS credentials
 
 
 @dataclass
@@ -90,6 +91,17 @@ class BrowserSection:
 
 
 @dataclass
+class EmailSection:
+    enabled: bool = False
+    address: Optional[str] = None
+    password: Optional[str] = None
+    imap_host: str = "imap.ionos.com"
+    imap_port: int = 993
+    smtp_host: str = "smtp.ionos.com"
+    smtp_port: int = 587
+
+
+@dataclass
 class AgememYAMLConfig:
     """Complete configuration loaded from YAML."""
 
@@ -100,6 +112,7 @@ class AgememYAMLConfig:
     memory: MemorySection = field(default_factory=MemorySection)
     search: SearchSection = field(default_factory=SearchSection)
     browser: BrowserSection = field(default_factory=BrowserSection)
+    email: EmailSection = field(default_factory=EmailSection)
 
 
 # ── Helper: resolve a value with env fallback ──────────────────────────────────
@@ -189,7 +202,7 @@ def _parse_learning_scorer(raw: dict[str, Any]) -> LearningScorerSection:
     return LearningScorerSection(
         enabled=_resolve_bool(s.get("enabled"), "LEARNING_SCORER_ENABLED", True),
         base_url=_resolve_str(s.get("base_url"), "LEARNING_SCORER_BASE_URL", "https://openrouter.ai/api"),
-        model=_resolve_str(s.get("model"), "LEARNING_SCORER_MODEL", "google/gemini-3-flash-preview"),
+        model=_resolve_str(s.get("model"), "LEARNING_SCORER_MODEL", "google/gemini-3.1-flash-lite"),
         api_key=(
             _resolve_optional_str(s.get("api_key"), "LEARNING_SCORER_API_KEY")
             or os.getenv("OPENROUTER_API_KEY")
@@ -206,6 +219,7 @@ def _parse_tools(raw: dict[str, Any]) -> ToolsSection:
         browser=s.get("browser", True),
         corpus=s.get("corpus", True),
         introspection=s.get("introspection", True),
+        email=s.get("email", False),
     )
 
 
@@ -241,6 +255,19 @@ def _parse_browser(raw: dict[str, Any]) -> BrowserSection:
     return BrowserSection(
         cdp_endpoint=_resolve_str(s.get("cdp_endpoint"), "BROWSER_CDP_ENDPOINT", ""),
         connect_over_cdp=_resolve_bool(s.get("connect_over_cdp"), "BROWSER_CONNECT_OVER_CDP", False),
+    )
+
+
+def _parse_email(raw: dict[str, Any]) -> EmailSection:
+    s = raw.get("email", {})
+    return EmailSection(
+        enabled=_resolve_bool(s.get("enabled"), "EMAIL_ENABLED", False),
+        address=_resolve_optional_str(s.get("address"), "IONOS_EMAIL"),
+        password=_resolve_optional_str(s.get("password"), "IONOS_PASSWORD"),
+        imap_host=_resolve_str(s.get("imap_host"), "IONOS_IMAP_HOST", "imap.ionos.com"),
+        imap_port=_resolve_int(s.get("imap_port"), "IONOS_IMAP_PORT", 993),
+        smtp_host=_resolve_str(s.get("smtp_host"), "IONOS_SMTP_HOST", "smtp.ionos.com"),
+        smtp_port=_resolve_int(s.get("smtp_port"), "IONOS_SMTP_PORT", 587),
     )
 
 
@@ -295,6 +322,7 @@ def load_config(path: Optional[Path] = None) -> AgememYAMLConfig:
         memory=_parse_memory(raw),
         search=_parse_search(raw),
         browser=_parse_browser(raw),
+        email=_parse_email(raw),
     )
 
 
@@ -354,6 +382,24 @@ def to_config_overrides(cfg: AgememYAMLConfig) -> dict[str, Any]:
     return overrides
 
 
+def merge_tool_config(global_tools: ToolsSection, tenant_overrides: dict[str, bool] | None) -> ToolsSection:
+    """Merge global tool config with tenant-specific overrides.
+
+    Tenant values take precedence when specified.
+    """
+    if not tenant_overrides:
+        return global_tools
+
+    merged = ToolsSection(
+        web_search=tenant_overrides.get("web_search", global_tools.web_search),
+        browser=tenant_overrides.get("browser", global_tools.browser),
+        corpus=tenant_overrides.get("corpus", global_tools.corpus),
+        introspection=tenant_overrides.get("introspection", global_tools.introspection),
+        email=tenant_overrides.get("email", global_tools.email),
+    )
+    return merged
+
+
 def resolve_tool_list(cfg: AgememYAMLConfig) -> list[dict]:
     """Assemble the tool list based on YAML tool flags."""
     result: list[dict] = []
@@ -373,5 +419,12 @@ def resolve_tool_list(cfg: AgememYAMLConfig) -> list[dict]:
     if cfg.tools.browser:
         from tools.browser_tools import tool_definitions as browser_tools
         result.extend(browser_tools)
+
+    # Email tools: enabled via either tools.email flag (explicit override)
+    # or email.enabled section (the standard config.yaml path).
+    # Both default to False — email tools are opt-in.
+    if cfg.tools.email or cfg.email.enabled:
+        from tools.email_tools import tool_definitions as email_tools
+        result.extend(email_tools)
 
     return result

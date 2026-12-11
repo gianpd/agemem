@@ -119,6 +119,9 @@ class _IntrospectionState:
     def __init__(self):
         self.anchor: Optional[AnchorSnapshot] = None
         self.decision_history: List[RetrievalDecision] = []
+        self._decision_history_max = max(
+            1, get_settings().INTROSPECTION_DECISION_HISTORY_MAX
+        )
         self.retry_counts: Dict[str, int] = {}  # query -> retry count
         self.strategy_effectiveness: Dict[str, float] = {}
 
@@ -141,8 +144,10 @@ class _IntrospectionState:
         self.retry_counts.pop(query, None)
 
     def log_decision(self, decision: RetrievalDecision) -> None:
-        """Log a retrieval decision."""
+        """Log a retrieval decision, keeping only the most recent entries."""
         self.decision_history.append(decision)
+        if len(self.decision_history) > self._decision_history_max:
+            del self.decision_history[: -self._decision_history_max]
         logger.debug(f"Logged retrieval decision: {decision.trigger}, "
                     f"retrieved={decision.was_retrieved}, utility={decision.utility_score}")
 

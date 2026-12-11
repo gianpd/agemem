@@ -296,7 +296,7 @@ class LLMClientFactory:
 
         Args:
             base_url: Override base URL (default: OpenRouter API)
-            model: Override model name (default: google/gemini-3-flash-preview)
+            model: Override model name (default: google/gemini-3.1-flash-lite)
             api_key: API key for the external service (required)
             max_tokens: Max tokens for responses
             temperature: Sampling temperature (default: 0.1 for deterministic output)
@@ -312,7 +312,7 @@ class LLMClientFactory:
 
         # Get values with environment fallbacks
         final_base_url = base_url or os.getenv("LEARNING_SCORER_BASE_URL", "https://openrouter.ai/api")
-        final_model = model or os.getenv("LEARNING_SCORER_MODEL", "google/gemini-3-flash-preview")
+        final_model = model or os.getenv("LEARNING_SCORER_MODEL", "google/gemini-3.1-flash-lite")
         final_api_key = api_key or os.getenv("LEARNING_SCORER_API_KEY") or os.getenv("OPENROUTER_API_KEY")
 
         if not final_api_key:

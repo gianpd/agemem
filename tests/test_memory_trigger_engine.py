@@ -30,6 +30,7 @@ from memory.ltm_store import LTMStore
 from memory.stm_context import STMContext
 from triggers.memory_trigger_engine import MemoryTriggerEngine, MemoryCycleReport
 from triggers.system_rules import RuleID
+from agents.learning_scorer import LearningScorer
 
 
 def _cfg(**overrides) -> AgememConfig:
@@ -455,6 +456,32 @@ class TestOrchestratorIntegration(unittest.TestCase):
         # Verify trigger engine exists
         self.assertIsNotNone(orch._trigger_engine,
                              "Orchestrator should have trigger engine")
+
+
+class TestLearningScorerNoTruncation(unittest.TestCase):
+    """Regression: affected_content must NOT be hard-truncated to 80 chars.
+
+    Previously learning_scorer.py applied [:80], which cut promoted LTM
+    entries mid-word (see the LTM truncation incident: 38/119 entries truncated).
+    The LTM_ENTRY_MAX_CHARS cap in the trigger engine is the correct boundary.
+    """
+
+    def test_long_affected_content_is_not_truncated_to_80(self):
+        long_text = (
+            "Acme Construction is an AI-native project management platform "
+            "for Italian SMEs with Voice-to-Journal, PDF-to-Gantt, and Cassa Management."
+        )
+        self.assertGreater(len(long_text), 80, "fixture must exceed 80 chars")
+        mock_llm = _mock_llm_with_json("resp", {
+            "score": 1.0,
+            "rationale": "Explicit project architecture declared.",
+            "affected_content": long_text,
+        })
+        scorer = LearningScorer(mock_llm, _cfg())
+        feedback = scorer.collect(context_messages=[], turn_index=1)
+        self.assertIsNotNone(feedback)
+        self.assertEqual(feedback.affected_content, long_text,
+                         "affected_content must be preserved in full, not [:80]")
 
 
 if __name__ == "__main__":

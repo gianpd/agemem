@@ -78,7 +78,12 @@ class LearningScorer:
         self._llm = llm
         self._config = config
         self._turns_since_last_collect: int = 0
-        self._response_handler = ResponseHandler(llm, max_retries=2, enable_validation=True)
+        self._response_handler = ResponseHandler(
+            llm,
+            max_retries=2,
+            enable_validation=True,
+            metrics_history_max=config.RESPONSE_METRICS_HISTORY_MAX,
+        )
 
     def should_collect(self, turn_index: int) -> bool:
         """Returns True if it is time to ask for feedback this turn."""
@@ -115,7 +120,10 @@ class LearningScorer:
             elif isinstance(raw, dict):
                 score = max(0.0, min(1.0, float(raw.get("score", 0.0))))
                 rationale = raw.get("rationale", "")
-                affected = raw.get("affected_content", "")[:80]
+                # No char truncation here: the prompt already caps affected_content
+                # at ~50 words, and the LTM promotion path enforces LTM_ENTRY_MAX_CHARS.
+                # A hard [:80] here caused mid-word truncation of promoted entries.
+                affected = raw.get("affected_content", "")
             else:
                 score = 0.0
                 rationale = ""

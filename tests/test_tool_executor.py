@@ -58,6 +58,30 @@ class TestToolExecutor:
         result = ToolResult(output="[TOOL ERROR] something failed")
         assert not result.success
 
+    def test_tool_result_detects_web_search_failure_prefixes(self):
+        """web_search returns its own markers when UWOT is unreachable or disabled.
+
+        These must also flag success=False so the pipeline (trace, bot, LLM)
+        treats a failed web search as a failure, not a silent success.
+        """
+        unreachable = ToolResult(
+            output="[WEB SEARCH ERROR] Cannot connect to uWOT Search Service at http://localhost:8001"
+        )
+        assert not unreachable.success
+
+        disabled = ToolResult(output="[WEB SEARCH DISABLED] Set UWOT_SEARCH_ENABLED=true ...")
+        assert not disabled.success
+
+    def test_tool_result_success_for_genuine_web_search_output(self):
+        """Successful web_search output must NOT be misflagged as a failure."""
+        with_results = ToolResult(
+            output="[WEB SEARCH RESULTS for 'cats' — 3 result(s)]\n1. ..."
+        )
+        assert with_results.success
+
+        no_results = ToolResult(output="[WEB SEARCH] No results found for: 'cats'")
+        assert no_results.success
+
     def test_tool_result_default_success(self):
         """ToolResult.success is True by default."""
         result = ToolResult(output="normal output")
@@ -93,7 +117,7 @@ class TestToolExecutor:
             mock_list.assert_called_once()
 
     def test_execute_read_document(self):
-        """read_document tool works."""
+        """read_document tool works with pagination parameters."""
         with patch("tools.corpus.read_document") as mock_read:
             mock_read.return_value = "document content"
 
@@ -101,7 +125,14 @@ class TestToolExecutor:
 
             assert result.success
             assert result.output == "document content"
-            mock_read.assert_called_once_with("test_doc", corpus_path=None)
+            mock_read.assert_called_once_with(
+                "test_doc",
+                offset=0,
+                limit=None,
+                truncate_on_byte_limit=False,
+                corpus_path=None,
+                global_corpus_path=None
+            )
 
     def test_execute_with_side_effects(self):
         """Tools can return side effects."""

@@ -15,18 +15,34 @@ dependencies = [
     "numpy>=1.24.0",
     "beautifulsoup4>=4.12.0",
     "playwright>=1.58.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "python-multipart>=0.0.9",
+    "pandas==2.3.3",
+    "pyarrow>=24.0.0",
+    "pdf2image>=1.17.0",
+    "faiss-cpu>=1.13.2",
+    "docling>=2.77.0",
+    "python-telegram-bot[job-queue]>=22.0",
+    "gliner>=0.2.0",
+    "torch>=2.10.0,<2.11.0",
 ]
 
 [project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.25.0",
+]
 ingest = [
     "docling>=2.0.0",
-    "gliner>=0.2.0",
     "PyYAML>=6.0.0",
     "PyMuPDF>=1.23.0",
 ]
 
 [project.scripts]
 agemem = "main:main"
+agemem-api = "api.app:run"
+agemem-tgbot = "tgbot.bot:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -34,3 +50,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]

@@ -338,8 +338,14 @@ Content.
 
         self.assertEqual(skills[0].skill_id, "my_custom_skill")
 
-    def test_load_skills_infers_triggers_from_description(self):
-        """load_skills_from_corpus infers triggers from description if none provided."""
+    def test_load_skills_empty_triggers_when_no_explicit_keywords(self):
+        """Skills without explicit skill_triggers/trigger_keywords get empty list (no auto-trigger).
+
+        The old behavior used "first 5 words of description" as fallback triggers,
+        which produced garbage keywords like "of", "sub-skill", "full" that matched
+        on almost any input. Skills without explicit triggers should be loaded but
+        not auto-trigger; they can still be accessed via read_document().
+        """
         skill_doc = """---
 doc_type: skill
 skill_name: Test Skill
@@ -353,8 +359,9 @@ Content.
 
         skills = load_skills_from_corpus(self.corpus_path)
 
-        # Should take first 5 words from description
-        self.assertEqual(skills[0].trigger_keywords, ["python", "machine", "learning", "ai"])
+        # Skill is loaded but has no auto-trigger keywords
+        self.assertEqual(len(skills), 1)
+        self.assertEqual(skills[0].trigger_keywords, [])
 
     def test_load_skills_uses_description_as_hint_fallback(self):
         """load_skills_from_corpus uses description when no hint extracted."""
@@ -634,8 +641,8 @@ This skill helps with web development.
             # Verify loaded
             self.assertEqual(len(manager.get_all_skills()), 2)
 
-            # Detect python-related skills
-            matches = manager.detect_skills("I need help with python")
+            # Detect python-related skills (min_matches=2 requires 2 keyword hits)
+            matches = manager.detect_skills("I need help with python coding")
             self.assertEqual(len(matches), 1)
             self.assertEqual(matches[0].skill_id, "python-help")
 
@@ -679,6 +686,195 @@ This skill helps with web development.
 
         self.assertEqual(len(self.manager.get_all_skills()), 0)
         self.assertFalse(self.manager._loaded)
+
+
+class TestSkillWordBoundary(unittest.TestCase):
+    """Tests for word-boundary matching in Skill.matches_input."""
+
+    def setUp(self):
+        """Create test config and manager."""
+        self.config = AgememConfig(
+            SKILL_DETECTION_ENABLED=True,
+            SKILL_MAX_HINTS_PER_TURN=3,
+            SKILL_TRIGGER_MIN_MATCHES=1,
+            SKILL_CORPUS_PATH=None,
+        )
+        self.manager = SkillManager(self.config)
+        self.manager._loaded = True  # Prevent auto-load
+
+    def test_single_word_no_substring_match(self):
+        """Word-boundary prevents substring false positives."""
+        # "ribasso" should NOT match "ribassamento"
+        skill = Skill(
+            skill_id="ribasso-skill",
+            name="Ribasso",
+            description="Ribasso skill",
+            trigger_keywords=["ribasso"],
+            hint_message="Hint",
+        )
+        self.manager.add_skill(skill)
+
+        matches = self.manager.detect_skills("Sto analizzando il ribassamento")
+        self.assertEqual(len(matches), 0)
+
+    def test_single_word_exact_match(self):
+        """Word-boundary allows exact word matches."""
+        skill = Skill(
+            skill_id="ribasso-skill",
+            name="Ribasso",
+            description="Ribasso skill",
+            trigger_keywords=["ribasso"],
+            hint_message="Hint",
+        )
+        self.manager.add_skill(skill)
+
+        matches = self.manager.detect_skills("Calcolo del ribasso")
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].skill_id, "ribasso-skill")
+
+    def test_multi_word_trigger(self):
+        """Multi-word trigger matches as phrase."""
+        skill = Skill(
+            skill_id="computo-skill",
+            name="Computo Metrico",
+            description="Computo metrico skill",
+            trigger_keywords=["computo metrico"],
+            hint_message="Hint",
+        )
+        self.manager.add_skill(skill)
+
+        matches = self.manager.detect_skills("Ho bisogno del computo metrico")
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].skill_id, "computo-skill")
+
+    def test_multi_word_no_compound_match(self):
+        """Multi-word trigger does not match in compound words."""
+        skill = Skill(
+            skill_id="computo-skill",
+            name="Computo Metrico",
+            description="Computo metrico skill",
+            trigger_keywords=["computo metrico"],
+            hint_message="Hint",
+        )
+        self.manager.add_skill(skill)
+
+        # "computometrico" (compound) should NOT match "computo metrico"
+        matches = self.manager.detect_skills("Il computometrico è errato")
+        self.assertEqual(len(matches), 0)
+
+    def test_punctuation_boundary(self):
+        """Word-boundary respects punctuation."""
+        skill = Skill(
+            skill_id="gara-skill",
+            name="Gara",
+            description="Gara skill",
+            trigger_keywords=["gara"],
+            hint_message="Hint",
+        )
+        self.manager.add_skill(skill)
+
+        # Matches with punctuation boundaries
+        matches = self.manager.detect_skills("La gara, il bando, e l'offerta")
+        self.assertEqual(len(matches), 1)
+
+        matches = self.manager.detect_skills("gara!")
+        self.assertEqual(len(matches), 1)
+
+        matches = self.manager.detect_skills("(gara)")
+        self.assertEqual(len(matches), 1)
+
+
+class TestSkillDeduplication(unittest.TestCase):
+    """Tests for skill deduplication on load."""
+
+    def setUp(self):
+        """Create temp directories for corpus."""
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.global_corpus = Path(self.temp_dir.name) / "global"
+        self.tenant_corpus = Path(self.temp_dir.name) / "tenant"
+        self.global_corpus.mkdir()
+        self.tenant_corpus.mkdir()
+
+    def tearDown(self):
+        """Clean up temp directories."""
+        self.temp_dir.cleanup()
+
+    def test_dedup_same_skill_id(self):
+        """Duplicate skill_id results in single skill."""
+        skill_doc = """---
+doc_id: python-help
+doc_type: skill
+skill_name: Python Helper
+skill_triggers: [python]
+skill_hint: Global hint
+---
+Content.
+"""
+        # Same skill_id in both corpus locations
+        (self.global_corpus / "python.md").write_text(skill_doc)
+        (self.tenant_corpus / "python.md").write_text(skill_doc)
+
+        config = AgememConfig(SKILL_CORPUS_PATH=None)
+        manager = SkillManager(config)
+
+        # Load global first, then tenant
+        manager.load_skills(self.global_corpus, skip_isolated=True)
+        manager.load_skills(self.tenant_corpus, skip_isolated=True)
+
+        # Should have only one skill with this id
+        skills = manager.get_all_skills()
+        python_skills = [s for s in skills if s.skill_id == "python-help"]
+        self.assertEqual(len(python_skills), 1)
+
+    def test_tenant_override_global(self):
+        """Tenant skill overrides global skill (later load wins)."""
+        global_doc = """---
+doc_id: python-help
+doc_type: skill
+skill_name: Python Helper
+skill_triggers: [python]
+skill_hint: Global hint
+skill_priority: 5
+---
+Content.
+"""
+        tenant_doc = """---
+doc_id: python-help
+doc_type: skill
+skill_name: Python Helper Custom
+skill_triggers: [python, coding]
+skill_hint: Tenant override hint
+skill_priority: 10
+---
+Content.
+"""
+        (self.global_corpus / "python.md").write_text(global_doc)
+        (self.tenant_corpus / "python.md").write_text(tenant_doc)
+
+        config = AgememConfig(SKILL_CORPUS_PATH=None)
+        manager = SkillManager(config)
+
+        manager.load_skills(self.global_corpus, skip_isolated=True)
+        manager.load_skills(self.tenant_corpus, skip_isolated=True)
+
+        # Should have tenant version (later load wins)
+        skill = manager.get_skill_by_id("python-help")
+        self.assertIsNotNone(skill)
+        self.assertEqual(skill.name, "Python Helper Custom")
+        self.assertEqual(skill.hint_message, "Tenant override hint")
+        self.assertEqual(skill.priority, 10)
+
+    def test_no_corpus_path_no_error(self):
+        """load_skills handles None corpus_path without error."""
+        config = AgememConfig(SKILL_CORPUS_PATH=None)
+        manager = SkillManager(config)
+
+        # Should not error when corpus_path is None
+        manager.load_skills(None)
+
+        # Should have empty skills (no corpus loaded)
+        self.assertEqual(len(manager.get_all_skills()), 0)
+        self.assertTrue(manager._loaded)
 
 
 if __name__ == "__main__":

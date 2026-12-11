@@ -534,6 +534,50 @@ class TestToolCallLoopGuard:
             # Should hit max iterations and return system message
             assert "Maximum tool call iterations" in response
 
+    def test_max_iterations_triggers_final_synthesis(self):
+        """Iteration cap triggers a tools-off synthesis call, not the [SYSTEM] literal."""
+        tool_call = MockToolCall("web_search", {"query": "loop"})
+
+        def tool_response():
+            response = MagicMock()
+            response.choices = [MagicMock()]
+            response.choices[0].message = MagicMock()
+            response.choices[0].message.content = None
+            response.choices[0].message.tool_calls = [tool_call]
+            response.usage = MagicMock(prompt_tokens=20, completion_tokens=10)
+            return response
+
+        def text_response(text):
+            response = MagicMock()
+            response.choices = [MagicMock()]
+            response.choices[0].message = MagicMock()
+            response.choices[0].message.content = text
+            response.choices[0].message.tool_calls = None
+            response.usage = MagicMock(prompt_tokens=20, completion_tokens=10)
+            return response
+
+        def side_effect(*args, **kwargs):
+            # The synthesis call is the only one whose last message carries the
+            # injected instruction; every other call returns a tool call.
+            messages = kwargs.get("messages") or []
+            last_content = messages[-1].get("content", "") if messages else ""
+            if "Tool iteration limit reached" in (last_content or ""):
+                return text_response("Here is what I found: results A and B.")
+            return tool_response()
+
+        mock_openai_client = MagicMock()
+        mock_openai_client.chat.completions.create.side_effect = side_effect
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config = create_test_config(temp_dir)
+            llm_client = LLMClient(mock_openai_client, default_model="test-model")
+            orchestrator = Orchestrator(llm_client, config=config)
+
+            response = orchestrator.chat("Search")
+
+        assert response == "Here is what I found: results A and B."
+        assert "Maximum tool call iterations" not in response
+
 
 class TestChatBasicFlow:
     """Test basic chat flow without tool calls."""

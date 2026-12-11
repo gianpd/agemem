@@ -16,7 +16,7 @@ This database stores long-term memory (LTM) entries with semantic search capabil
 sqlite3 agent_memory/ltm_semantic.db
 
 # Or use the full path
-sqlite3 /home/jaco/develops/WORKS/agemem/agent_memory/ltm_semantic.db
+sqlite3 /opt/agemem/agent_memory/ltm_semantic.db
 ```
 
 ## Schema Reference

@@ -1,0 +1,30 @@
+[Unit]
+Description=AgeMem API Server
+After=network.target
+
+[Service]
+Type=simple
+User=agemem
+Group=agemem
+WorkingDirectory=/opt/agemem
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=AGEMEM_CONFIG=/opt/agemem/config.yaml
+Environment=HF_HOME=/data/agemem/models
+Environment=HF_HUB_DISABLE_SYMLINKS_WARNING=1
+# uv must be at /usr/local/bin because ProtectHome=yes hides /home
+ExecStart=/usr/local/bin/uv run uvicorn api.app:app --host 127.0.0.1 --port 8010 --workers 2 --timeout-keep-alive 5
+Restart=always
+RestartSec=5
+StandardOutput=append:/var/log/agemem/server.log
+StandardError=append:/var/log/agemem/server_error.log
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/agemem /data/agemem /var/log/agemem
+ReadOnlyPaths=/opt/agemem/tenants
+
+[Install]
+WantedBy=multi-user.target

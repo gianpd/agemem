@@ -192,7 +192,8 @@ class MemoryTriggerEngine:
                 ltm_modified = True
                 tracer.log_memory_op(
                     op_type="LTM_ADD",
-                    detail=f"Learning spike score={feedback.score:.2f}",
+                    detail=f"Learning spike score={feedback.score:.2f} chars={len(content_to_store)}"
+                           + (" [CAPPED]" if len(content_to_store) >= self._config.LTM_ENTRY_MAX_CHARS else ""),
                     success=add_op.success,
                     trigger="LEARNING_SCORE",
                 )
