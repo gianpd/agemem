@@ -5,7 +5,6 @@ from typing import Optional, Any
 from enum import Enum
 import time
 import json
-import asyncio
 import logging
 
 from core.types import MemoryOpResult, MemoryOp, TriggerKind
@@ -18,7 +17,7 @@ from agents.llm_client import LLMClient
 
 class ToolCategory(Enum):
     """Tool classification for filtering and organization."""
-    EXTERNAL = "external"           # web_search, fetch_url, file I/O
+    EXTERNAL = "external"           # MCP catalog, fetch_url, file I/O
     CORPUS = "corpus"               # grep_corpus, read_document, etc.
     INTROSPECTION = "introspection" # assess_drift, readiness_check, etc.
     PERSISTENCE = "persistence"     # force_persistence, validate_commit, etc.
@@ -36,11 +35,7 @@ class ToolResult:
     stm_injection_data: Optional[list] = None
 
     def __post_init__(self):
-        # web_search returns its own markers when the UWOT search service is
-        # unreachable or disabled. Without recognising them, a failed web search
-        # is misreported as success=True and the failure stays buried in the
-        # tool output (the bot would show a misleading ✅). See tools/web_tools.py.
-        if self.output.startswith(("[TOOL ERROR]", "[WEB SEARCH ERROR]", "[WEB SEARCH DISABLED]")):
+        if self.output.startswith("[TOOL ERROR]"):
             self.success = False
 
 
@@ -49,7 +44,7 @@ class ToolExecutor:
     Deep module for tool execution.
 
     Hides:
-    - Tool dispatch (17 tools, 4 categories)
+    - Tool dispatch (built-in tools, 4 categories, plus MCP catalog tools)
     - Dependency injection (STM, LTM, LLM access)
     - Async/sync complexity (event loops, thread pools)
     - Error wrapping (consistent [TOOL ERROR] format)
@@ -98,6 +93,7 @@ class ToolExecutor:
         self._web_tools = None
         self._corpus_tools = None
         self._introspection = None
+        self._mcp_client = None
 
     def _get_tracer(self):
         """Get tracer, lazily loading from get_tracer() if not injected."""
@@ -106,33 +102,6 @@ class ToolExecutor:
     # === Tool Handler Methods (moved from Orchestrator) ===
 
     # --- External Tools ---
-
-    def _execute_web_search(self, arguments: dict) -> str:
-        """Execute web_search tool."""
-        try:
-            from tools.web_tools import web_search
-            query = arguments.get("query", "")
-            num_results = arguments.get("num_results", 5)
-
-            try:
-                result = asyncio.run(web_search(query, num_results))
-            except RuntimeError:
-                try:
-                    import nest_asyncio
-                    nest_asyncio.apply()
-                    result = asyncio.run(web_search(query, num_results))
-                except ImportError:
-                    loop = asyncio.get_event_loop()
-                    if loop.is_running():
-                        import concurrent.futures
-                        with concurrent.futures.ThreadPoolExecutor() as executor:
-                            future = executor.submit(asyncio.run, web_search(query, num_results))
-                            result = future.result()
-                    else:
-                        result = loop.run_until_complete(web_search(query, num_results))
-            return result
-        except Exception as e:
-            return f"[TOOL ERROR] web_search failed: {e}"
 
     def _execute_write_file(self, arguments: dict) -> str:
         """Execute write_file tool."""
@@ -163,6 +132,90 @@ class ToolExecutor:
             return fetch_url_tool(url, max_length, save_path)
         except Exception as e:
             return f"[TOOL ERROR] fetch_url failed: {e}"
+
+    # --- MCP tools (operator-managed catalog) ---
+
+    def _get_mcp_client(self):
+        """Build the MCP client lazily from the configured catalog."""
+        if self._mcp_client is None:
+            from tools.mcp_client import McpCatalog, McpClient
+
+            catalog_path = getattr(self._config, "MCP_CATALOG", None)
+            if not isinstance(catalog_path, str) or not catalog_path:
+                catalog_path = None
+            self._mcp_client = McpClient(McpCatalog.load(catalog_path))
+        return self._mcp_client
+
+    def _execute_mcp(self, name: str, arguments: dict) -> str:
+        """Execute a tool from the operator-managed MCP catalog."""
+        try:
+            client = self._get_mcp_client()
+            server, tool = client.catalog.resolve(name)
+        except Exception as e:
+            return f"[TOOL ERROR] {name} failed: {e}"
+
+        args = dict(arguments or {})
+        properties = (tool.parameters or {}).get("properties") or {}
+        if "url" in properties and isinstance(args.get("url"), str):
+            from core.config import FETCH_ONLY_MENTIONED_URLS
+            from tools.web_tools import validate_url_for_fetch
+
+            ok, error, clean_url = validate_url_for_fetch(
+                args["url"], require_context=FETCH_ONLY_MENTIONED_URLS
+            )
+            if not ok:
+                return f"[TOOL ERROR] {name}: {error}"
+            args["url"] = clean_url
+
+        try:
+            result = client.call(server, tool, args)
+        except Exception as e:
+            return f"[TOOL ERROR] {name} failed: {e}"
+
+        if result.is_error:
+            return f"[TOOL ERROR] {name}: {result.text or 'the server reported an error'}"
+
+        # Any URL the server returns becomes fetchable by fetch_url.
+        from tools.web_tools import register_conversation_urls
+
+        register_conversation_urls(result.text)
+
+        if tool.formatter == "web_search_results":
+            payload = result.structured or {}
+            candidates = [payload]
+            if isinstance(payload.get("result"), dict):
+                candidates.insert(0, payload["result"])
+
+            results: list = []
+            error_message = ""
+            for candidate in candidates:
+                if not isinstance(candidate, dict):
+                    continue
+                if not results and isinstance(candidate.get("results"), list):
+                    results = candidate["results"]
+                if not error_message and candidate.get("error_message"):
+                    error_message = str(candidate["error_message"])
+
+            if not results or not error_message:
+                try:
+                    parsed = json.loads(result.text)
+                except (TypeError, ValueError):
+                    parsed = None
+                if isinstance(parsed, dict):
+                    if not results and isinstance(parsed.get("results"), list):
+                        results = parsed["results"]
+                    if not error_message and parsed.get("error_message"):
+                        error_message = str(parsed["error_message"])
+
+            results = [row for row in results if isinstance(row, dict)]
+            if not results and error_message:
+                return f"[TOOL ERROR] {name}: {error_message}"
+
+            from tools.web_tools import format_web_search_results
+
+            return format_web_search_results(str(args.get("query", "")), results)
+
+        return result.text or f"[TOOL ERROR] {name} returned no content"
 
     def _execute_browser_navigate(self, arguments: dict) -> str:
         """Execute browser_navigate tool."""
@@ -752,7 +805,7 @@ class ToolExecutor:
         5. Returns ToolResult with output and metadata
 
         Args:
-            name: Tool name (e.g., "web_search", "assess_conversation_drift")
+            name: Tool name (e.g., "mcp__uwot__search_web", "fetch_url")
             arguments: Tool arguments from LLM tool call
 
         Returns:
@@ -765,8 +818,8 @@ class ToolExecutor:
 
         try:
             # Dispatch by tool name
-            if name == "web_search":
-                output = self._execute_web_search(arguments)
+            if name.startswith("mcp__"):
+                output = self._execute_mcp(name, arguments)
             elif name == "fetch_url":
                 output = self._execute_fetch_url(arguments)
             elif name == "browser_navigate":

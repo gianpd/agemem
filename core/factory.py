@@ -333,4 +333,9 @@ class OrchestratorFactory:
             from tools.email_tools import tool_definitions as email_tools
             result = result + email_tools
 
+        # MCP tools are opt-in via MCP_ENABLED (the YAML path uses mcp.enabled).
+        if os.getenv("MCP_ENABLED", "false").lower() in ("true", "1", "yes"):
+            from tools.mcp_client import catalog_tool_definitions
+            result = result + catalog_tool_definitions()
+
         return result

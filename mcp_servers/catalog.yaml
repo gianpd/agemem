@@ -1,0 +1,57 @@
+# ─────────────────────────────────────────────────────────────
+# MCP catalog — operator-managed remote tool servers
+#
+# Only the tools listed here are offered to the model. The server's own
+# tools/list is never trusted to author descriptions or schemas: this file
+# is reviewed and committed, so an MCP server cannot inject text into the
+# prompt. Tool names reach the model as mcp__<server>__<tool>.
+#
+# Credentials come from the environment variable named by auth.env; the
+# value is read per call and never logged. Disable a server with
+# `enabled: false`.
+# ─────────────────────────────────────────────────────────────
+
+servers:
+  - id: uwot
+    title: UWOT Search
+    url: "https://search.doma.chat/mcp"
+    enabled: true
+    auth:
+      env: "UWOT_MCP_TOKEN"
+    limits:
+      timeout_s: 60
+      max_result_bytes: 131072
+    tools:
+      - name: search_web
+        description: >-
+          Search the web and return ranked results (title, URL, snippet).
+          Read-only. Use 3-5 distinct queries per topic for coverage.
+        # format: post-processor in ToolExecutor. web_search_results renders
+        # title/url/snippet and registers the URLs for fetch_url/scrape_url.
+        format: web_search_results
+        parameters:
+          type: object
+          properties:
+            query:
+              type: string
+              description: "Search query (1-500 characters)."
+            num_results:
+              type: integer
+              description: "Number of results (default 10, max 100)."
+          required: ["query"]
+
+      - name: scrape_url
+        description: >-
+          Fetch and clean the text of one web page. SECURITY: only URLs that
+          appeared in this conversation (search results, user messages or
+          previous tool output) can be fetched. Use after search_web.
+        parameters:
+          type: object
+          properties:
+            url:
+              type: string
+              description: "URL from this conversation's context. HTTPS only."
+            extract_links:
+              type: boolean
+              description: "Include the page's outgoing links."
+          required: ["url"]

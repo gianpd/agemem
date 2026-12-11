@@ -646,7 +646,7 @@ class TestHandleTextStreaming(unittest.IsolatedAsyncioTestCase):
         mock_update.effective_chat.id = 12345
 
         stream_body = _sse_stream_text(
-            {"type": "tool_start", "data": {"name": "web_search"}},
+            {"type": "tool_start", "data": {"name": "mcp__uwot__search_web"}},
             {"type": "tool_result", "data": {"name": "web_search", "success": True}},
             {"type": "token", "data": "Cats are great"},
             {"type": "done", "data": {"response": "Cats are great", "turn": 2}},
@@ -1062,10 +1062,10 @@ class TestProcessSSEEvents(unittest.IsolatedAsyncioTestCase):
         # Should return the response even though no tokens were streamed
         self.assertEqual(result, "Short reply")
 
-    async def test_web_search_failure_surfaces_user_notice(self):
-        """When a web_search tool_result arrives with success=False (UWOT down),
-        the status message must tell the user web search is unavailable —
-        not the generic '❌ web_search completed' that hides the cause."""
+    async def test_mcp_web_search_failure_surfaces_user_notice(self):
+        """When the uwot MCP search tool fails, the status message must tell
+        the user web search is unavailable — not the generic '❌ … completed'
+        that hides the cause."""
         from tgbot.handlers import Handlers
 
         handlers = Handlers(streaming_enabled=True)
@@ -1073,8 +1073,8 @@ class TestProcessSSEEvents(unittest.IsolatedAsyncioTestCase):
         mock_status = AsyncMock()
 
         stream_body = _sse_stream_text(
-            {"type": "tool_start", "data": {"name": "web_search"}},
-            {"type": "tool_result", "data": {"name": "web_search", "success": False}},
+            {"type": "tool_start", "data": {"name": "mcp__uwot__search_web"}},
+            {"type": "tool_result", "data": {"name": "mcp__uwot__search_web", "success": False}},
             {"type": "done", "data": {"response": "I answered from memory.", "turn": 1}},
         )
 
@@ -1104,8 +1104,8 @@ class TestProcessSSEEvents(unittest.IsolatedAsyncioTestCase):
             f"Expected a 'web search unavailable' notice, got edits: {all_edits}",
         )
         self.assertFalse(
-            any(e.startswith("❌ web_search completed") for e in all_edits),
-            "Should not show the generic '❌ web_search completed' for a UWOT failure",
+            any(e.startswith("❌ mcp__uwot__search_web completed") for e in all_edits),
+            "Should not show the generic '❌ … completed' for an MCP search failure",
         )
 
     async def test_other_tool_failure_keeps_generic_icon(self):

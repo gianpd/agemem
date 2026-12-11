@@ -83,10 +83,11 @@ class TextToolCallResponse(Exception):
         super().__init__(f"Text tool call: {tool_call.function.name}")
 
 
-# Known tool names that the model might call
+# Known tool names that the model might call. MCP catalog tools are dynamic
+# (mcp__<server>__<tool>), so _is_known_tool also accepts that prefix.
 KNOWN_TOOL_NAMES = {
     # Web tools
-    "web_search", "fetch_url", "write_file", "ingest_document",
+    "fetch_url", "write_file", "ingest_document",
     # Corpus tools
     "list_documents", "search_metadata", "grep_corpus", "read_document", "read_lines",
     # Introspection tools (Tier 1-4)
@@ -97,6 +98,11 @@ KNOWN_TOOL_NAMES = {
     "assess_persistence_need", "force_memory_persistence",
     "validate_memory_commit", "log_persistence_failure",
 }
+
+
+def _is_known_tool(name: str) -> bool:
+    """Built-in tool names plus the operator-managed MCP namespace."""
+    return name in KNOWN_TOOL_NAMES or name.startswith("mcp__")
 
 
 def parse_text_tool_call(text: str) -> TextToolCall | None:
@@ -160,7 +166,7 @@ def parse_text_tool_call(text: str) -> TextToolCall | None:
             "updated_at", "version", "author", "documentation", "example",
         }
         for key in data:
-            if key in KNOWN_TOOL_NAMES:
+            if _is_known_tool(key):
                 value = data[key]
                 # Skip if value is not a dict (tool calls have dict arguments)
                 if not isinstance(value, dict):
@@ -181,7 +187,7 @@ def parse_text_tool_call(text: str) -> TextToolCall | None:
     tool_name = tool_name.lower().strip()
 
     # Check if it's a known tool
-    if tool_name not in KNOWN_TOOL_NAMES:
+    if not _is_known_tool(tool_name):
         return None
 
     # Ensure arguments is a dict

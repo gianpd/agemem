@@ -1,5 +1,10 @@
 # RFC: `web_search` backend selection — uWOT vs SearXNG (search-browser)
 
+> **Superseded (2026-12-11):** the local search stack was removed. Web search now runs
+> through the uwot MCP server declared in `mcp_servers/catalog.yaml`
+> (`mcp__uwot__search_web`, `mcp__uwot__scrape_url`), not `tools/web_tools.py::web_search`
+> or a local `uwot-search` service. The options below are kept for history.
+
 **Status:** OPEN — awaiting guardian decision on Options A/B/C/D (§6).
 **Raised by:** agemem agent (web-search migration investigation)
 **Date:** 2026-07-16

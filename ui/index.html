@@ -346,7 +346,10 @@ body {
 
 <script>
 // ── Configuration ─────────────────────────────────────────────────────────────
-let API_URL = localStorage.getItem("agemem_api_url") || "http://localhost:8010";
+// Served by the API itself (/ui): default to the origin that served this page.
+// file:// or a non-http(s) origin keeps the legacy fallback.
+const DEFAULT_API_URL = /^https?:$/.test(location.protocol) ? location.origin : "http://127.0.0.1:8010";
+let API_URL = localStorage.getItem("agemem_api_url") || DEFAULT_API_URL;
 let USER_ID = localStorage.getItem("agemem_user_id") || "default-user";
 
 // ── DOM refs ──────────────────────────────────────────────────────────────────
@@ -395,8 +398,23 @@ function headers() {
   return { "Content-Type": "application/json", "X-Agemem-User-ID": USER_ID };
 }
 
+// A stale agemem_api_url in localStorage (older port/host) fails at the network
+// layer with a bare "NetworkError". Retry once against the origin that served
+// this page and persist the correction instead of leaving the UI stuck.
+async function request(path, opts = {}) {
+  try {
+    return await fetch(`${API_URL}${path}`, opts);
+  } catch (err) {
+    if (API_URL === DEFAULT_API_URL) throw err;
+    API_URL = DEFAULT_API_URL;
+    localStorage.setItem("agemem_api_url", API_URL);
+    addSystemMsg(`API unreachable, now using ${API_URL}`);
+    return await fetch(`${API_URL}${path}`, opts);
+  }
+}
+
 async function api(path, opts = {}) {
-  const res = await fetch(`${API_URL}${path}`, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
+  const res = await request(path, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
   if (!res.ok) {
     const detail = await res.text().catch(() => res.statusText);
     throw new Error(detail);
@@ -552,7 +570,7 @@ async function uploadFile(file) {
   uploadStatus.style.display = "block";
 
   try {
-    const res = await fetch(`${API_URL}/api/v1/documents/upload`, {
+    const res = await request(`/api/v1/documents/upload`, {
       method: "POST",
       headers: { "X-Agemem-User-ID": USER_ID },
       body: formData,

@@ -540,14 +540,13 @@ class Handlers:
                 elif etype == "tool_result":
                     tool_name = self._safe_get(edata, "name", "tool")
                     tool_success = self._safe_get(edata, "success", True)
-                    if tool_name == "web_search" and not tool_success:
-                        # UWOT search service unreachable / disabled: tell the user
-                        # explicitly instead of the generic ❌ that hides the cause.
-                        # The agent still has the error in its context and will answer
-                        # from memory.
+                    if tool_name and tool_name.startswith("mcp__uwot__") and not tool_success:
+                        # The uwot MCP server did not answer: tell the user
+                        # explicitly instead of the generic ❌. The agent still
+                        # has the error in its context and will answer from memory.
                         new_text = (
-                            "⚠️ Web search unavailable — the search service may not "
-                            "be running.\nI'll answer from memory instead."
+                            "⚠️ Web search unavailable — the uwot MCP server did not "
+                            "answer.\nI'll answer from memory instead."
                         )
                     else:
                         icon = "✅" if tool_success else "❌"

@@ -25,7 +25,7 @@ Context injection (previously conceived as a separate `/context-qa` endpoint) is
 | Orchestrator factory | `core/factory.py` | `OrchestratorFactory.build()` creates a fully wired instance with tools, LLM clients, persistence. |
 | LLM client | `agents/llm_client.py` | OpenAI-compatible. Supports tool calling. |
 | Response handler | `agents/response_handler.py` | Retries, validation, JSON recovery. |
-| Tools | `tools/web_tools.py`, `tools/corpus.py` | web_search, fetch_url, write_file, corpus search/read, browser. All registered via factory. |
+| Tools | `tools/web_tools.py`, `tools/corpus.py` | MCP uwot search, fetch_url, write_file, corpus search/read, browser. All registered via factory. |
 | Skills system | `skills/manager.py`, `skills/loader.py` | Auto-detects skills from corpus. |
 | Prompt system | `prompts/registry.py`, `prompts/prompts/main-system.md` | Versioned, reloadable. |
 | Dependencies | `pyproject.toml` | FastAPI + uvicorn already listed. `python-dotenv`, `openai`, `httpx` all present. |
@@ -191,8 +191,8 @@ Server sends back a stream of ChatMessage frames:
     { "type": "token", "content": "The" }
     { "type": "token", "content": " answer" }
     { "type": "token", "content": " is..." }
-    { "type": "tool_start", "tool_name": "web_search" }
-    { "type": "tool_end", "tool_name": "web_search" }
+    { "type": "tool_start", "tool_name": "mcp__uwot__search_web" }
+    { "type": "tool_end", "tool_name": "mcp__uwot__search_web" }
     ...
     { "type": "done", "metadata": { full ChatResponse object } }
 ```

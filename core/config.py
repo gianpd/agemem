@@ -51,17 +51,10 @@ ORACLE_BASE_URL = os.getenv("ORACLE_BASE_URL", "https://api.openai.com")
 ORACLE_MODEL = os.getenv("ORACLE_MODEL", "kimi-k2.5")
 
 # ─────────────────────────────────────────────────────────────
-# CONFIG — uWOT Search Service
+# CONFIG — Web fetch security
 # ─────────────────────────────────────────────────────────────
-UWOT_SEARCH_ENABLED = os.getenv("UWOT_SEARCH_ENABLED", "true").lower() == "true"
-UWOT_SEARCH_SERVICE_URL = os.getenv("UWOT_SEARCH_SERVICE_URL", "http://localhost:8001")
-UWOT_SEARCH_TIMEOUT = float(os.getenv("UWOT_SEARCH_TIMEOUT", "60"))  # seconds, default 60s
-UWOT_API_KEY = os.getenv("UWOT_API_KEY", "")
-
-# Fetch URL security config
 FETCH_ONLY_MENTIONED_URLS = os.getenv("FETCH_ONLY_MENTIONED_URLS", "true").lower() == "true"
 FETCH_ALLOW_LOCALHOST = os.getenv("FETCH_ALLOW_LOCALHOST", "false").lower() == "true"
-UWOT_API_KEY = os.getenv("UWOT_API_KEY")
 
 # Browser automation config
 BROWSER_CDP_ENDPOINT = os.getenv("BROWSER_CDP_ENDPOINT", "")  # e.g., "http://localhost:9222"
@@ -80,7 +73,6 @@ CTX_REPLY_RESERVE = MAX_TOKENS
 CTX_PROMPT_BUDGET = CTX_SIZE - CTX_REPLY_RESERVE
 CTX_WARN_THRESHOLD = int(CTX_PROMPT_BUDGET * 0.70)
 CTX_COMPACT_TRIGGER = int(CTX_PROMPT_BUDGET * 0.80)
-TOOL_RESULT_MAX_CHARS = int(os.getenv("TOOL_RESULT_MAX_CHARS", "4000"))
 CHARS_PER_TOKEN = 3.5
 MAX_READ_LINES = 75
 
@@ -297,6 +289,17 @@ class AgememConfig:
     # ── External API Keys ─────────────────────────────────────────────────────
     alpha_api_key: str = field(default_factory=lambda: os.getenv("ALPHA_VANTAGE_API_KEY", ""))
     """Alpha Vantage API key for commodity price data."""
+
+    # ── MCP servers ───────────────────────────────────────────────────────────
+    MCP_ENABLED: bool = field(
+        default_factory=lambda: os.getenv("MCP_ENABLED", "false").lower() in ("true", "1", "yes")
+    )
+    """Offer the tools of the operator-managed MCP catalog to the model."""
+
+    MCP_CATALOG: str = field(
+        default_factory=lambda: os.getenv("MCP_CATALOG", "mcp_servers/catalog.yaml")
+    )
+    """Path to the MCP catalog (relative paths resolve against the repo root)."""
 
     # ── Query Expansion ───────────────────────────────────────────────────────
     ENABLE_QUERY_EXPANSION: bool = False

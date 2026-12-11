@@ -90,31 +90,6 @@ class TestToolExecutorStandalone:
         assert call_kwargs['arguments'] == {"key": "value"}
         assert call_kwargs['success'] is False
 
-    def test_web_search_with_various_async_scenarios(self):
-        """web_search handles different async runtime scenarios."""
-        stm, ltm, llm, config, tracer = self.create_mock_dependencies()
-        executor = ToolExecutor(stm, ltm, llm, config, tracer)
-
-        # Scenario 1: Normal async execution
-        with patch("agents.tool_executor.asyncio.run") as mock_run:
-            mock_run.return_value = "Search results: Python programming"
-
-            result = executor.execute("web_search", {"query": "Python", "num_results": 5})
-
-            assert result.success
-            assert result.output == "Search results: Python programming"
-            mock_run.assert_called_once()
-
-        # Scenario 2: Exception returns [TOOL ERROR]
-        with patch("agents.tool_executor.asyncio.run") as mock_run:
-            mock_run.side_effect = Exception("Network failure")
-
-            result = executor.execute("web_search", {"query": "failing query"})
-
-            assert not result.success
-            assert "[TOOL ERROR]" in result.output
-            assert "Network failure" in result.output
-
     def test_corpus_tools_integration(self):
         """Corpus tools delegate correctly with proper error handling."""
         stm, ltm, llm, config, tracer = self.create_mock_dependencies()
@@ -257,7 +232,7 @@ class TestToolExecutorStandalone:
 
         # Force errors in different tool categories
         error_test_cases = [
-            ("web_search", lambda: patch("agents.tool_executor.asyncio.run", side_effect=Exception("Network error"))),
+            ("fetch_url", lambda: patch("tools.web_tools.fetch_url_tool", side_effect=Exception("Network error"))),
             ("list_documents", lambda: patch("tools.corpus.list_documents", side_effect=Exception("IO error"))),
             ("read_document", lambda: patch("tools.corpus.read_document", side_effect=Exception("File not found"))),
         ]

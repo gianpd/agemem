@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agemem — C4 container diagram</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #f4eddd; }
+  svg { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1560" width="1600" height="1560" role="img" aria-labelledby="c4title c4desc"><title id="c4title">agemem — C4 container diagram</title><desc id="c4desc">AgeMem memory-first stack: three entry points, the Orchestrator as sole writer, the deterministic rules, LLM memory agent and learning scorer, STM and LTM stores with sqlite-vec embeddings, context-aware and two-stage retrieval, the 5-tier introspection toolkit, tool executor, durable per-user state, and the model, search, browser, mail, ingest and Telegram systems it calls.</desc><defs>
+<marker id="ar-ink" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#22303f"/></marker>
+<marker id="ar-red" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#bd3f1d"/></marker>
+<marker id="ar-teal" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#0e7568"/></marker>
+<marker id="ar-blue" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2b5d92"/></marker>
+<marker id="ar-web" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#6f4b8a"/></marker>
+<marker id="ar-muted" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#8a7f6a"/></marker>
+<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0 H0 V28" fill="none" stroke="#e2d8bf" stroke-width="0.7"/></pattern>
+</defs><rect width="1600" height="1560" fill="#f4eddd"/>
+<rect width="1600" height="1560" fill="url(#grid)"/>
+<text x="40.0" y="30.0" font-family="DejaVu Sans Mono, monospace" font-size="8.8" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="2.2">AGEMEM · C4 MODEL</text>
+<text x="40.0" y="64.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="31.0" font-weight="700" fill="#22303f" text-anchor="start">Container Diagram</text>
+<text x="430.0" y="42.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.4" font-weight="400" fill="#5a6672" text-anchor="start">One Orchestrator, one writer: a double overflow guard, hybrid LTM retrieval, three control layers</text>
+<text x="430.0" y="56.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.4" font-weight="400" fill="#5a6672" text-anchor="start">and a post-turn feedback loop — every mutation returns a MemoryOpResult and survives in a per-user store.</text>
+<text x="1560.0" y="30.0" font-family="DejaVu Sans Mono, monospace" font-size="8.8" font-weight="400" fill="#5a6672" text-anchor="end" letter-spacing="2.2">C4 · CONTAINERS</text>
+<text x="1560.0" y="56.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="end">scope: pyproject 0.1.0 · code at HEAD · prezzari excluded</text>
+<path d="M 905.0 78 H 923.0" stroke="#22303f" stroke-width="2" fill="none"/>
+<circle cx="914.0" cy="78" r="2.2" fill="#22303f"/>
+<text x="928.0" y="81.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="start">turn flow</text>
+<path d="M 985.3 78 H 1003.3" stroke="#bd3f1d" stroke-width="2" fill="none"/>
+<circle cx="994.3" cy="78" r="2.2" fill="#bd3f1d"/>
+<text x="1008.3" y="81.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="start">memory write</text>
+<path d="M 1080.1 78 H 1098.1" stroke="#0e7568" stroke-width="2" fill="none"/>
+<circle cx="1089.1" cy="78" r="2.2" fill="#0e7568"/>
+<text x="1103.1" y="81.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="start">retrieval</text>
+<path d="M 1160.4 78 H 1178.4" stroke="#2b5d92" stroke-width="2" fill="none"/>
+<circle cx="1169.4" cy="78" r="2.2" fill="#2b5d92"/>
+<text x="1183.4" y="81.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="start">model call</text>
+<path d="M 1245.5 78 H 1263.5" stroke="#6f4b8a" stroke-width="2" fill="none"/>
+<circle cx="1254.5" cy="78" r="2.2" fill="#6f4b8a"/>
+<text x="1268.5" y="81.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="start">tool / web</text>
+<path d="M 1330.6 78 H 1348.6" stroke="#8a7f6a" stroke-width="2" stroke-dasharray="4 4" fill="none"/>
+<circle cx="1339.6" cy="78" r="2.2" fill="#8a7f6a"/>
+<text x="1353.6" y="81.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="start">volume / store</text>
+<path d="M 350.0 230.0 L 350.0 252.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 660.0 230.0 L 660.0 252.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 970.0 230.0 L 970.0 252.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 835.0 289.5 L 795.0 289.5" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 350.0 377.0 L 350.0 397.0 Q 350.0 405.0 350.0 413.0 L 350.0 429.2 Q 350.0 430.0 349.2 430.0 L 348.5 430.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 633.0 377.0 L 633.0 397.0 Q 633.0 405.0 633.0 413.0 L 633.0 429.9 Q 633.0 430.0 633.1 430.0 L 633.3 430.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 215.0 433.4 L 198.0 433.1 Q 190.0 433.0 190.0 441.0 L 190.0 772.0 Q 190.0 780.0 198.0 780.0 L 215.0 780.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 323.0 705.0 L 320.0 675.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 767.0 705.0 L 767.0 701.5 Q 767.0 698.0 770.5 698.0 L 989.0 698.0 Q 997.0 698.0 997.2 690.0 L 997.5 675.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 425.0 592.5 L 440.0 592.5" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 320.0 510.0 L 320.0 506.0 Q 320.0 502.0 324.0 502.0 L 766.0 502.0 Q 770.0 502.0 770.0 506.0 L 770.0 510.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 323.0 855.0 L 320.0 945.0" fill="none" stroke="#bd3f1d" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-red)"/>
+<path d="M 545.0 855.0 L 545.0 892.0 Q 545.0 900.0 537.0 900.0 L 532.0 900.0 Q 524.0 900.0 524.0 908.0 L 524.0 945.0" fill="none" stroke="#bd3f1d" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-red)"/>
+<path d="M 785.0 855.0 L 785.0 867.0 Q 785.0 875.0 793.0 875.0 L 989.0 875.0 Q 997.0 875.0 997.1 883.0 L 997.5 945.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 215.0 810.0 L 198.0 810.0 Q 190.0 810.0 190.0 818.0 L 190.0 1204.0 Q 190.0 1212.0 198.0 1212.2 L 215.0 1212.5" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 215.0 592.5 L 190.0 592.1 Q 182.0 592.0 182.0 600.0 L 182.0 917.0 Q 182.0 925.0 190.0 925.0 L 238.0 925.0 Q 246.0 925.0 246.2 933.0 L 246.5 945.0" fill="none" stroke="#bd3f1d" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-red)"/>
+<path d="M 215.0 625.5 L 182.0 625.1 Q 174.0 625.0 174.0 633.0 L 174.0 924.0 Q 174.0 932.0 182.0 932.0 L 464.5 932.0 Q 471.0 932.0 471.2 938.5 L 471.5 945.0" fill="none" stroke="#bd3f1d" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-red)"/>
+<path d="M 815.0 780.0 L 830.0 780.0" fill="none" stroke="#22303f" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-ink)"/>
+<path d="M 871.2 855.0 L 871.1 864.0 Q 871.0 872.0 863.0 872.0 L 637.0 872.0 Q 629.0 872.0 629.0 880.0 L 629.0 945.0" fill="none" stroke="#bd3f1d" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-red)"/>
+<path d="M 926.2 855.0 L 926.1 872.0 Q 926.0 880.0 934.0 880.0 L 1043.0 880.0 Q 1051.0 880.0 1051.0 888.0 L 1051.2 945.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 1105.0 727.5 L 1110.0 727.8 Q 1115.0 728.0 1115.0 723.0 L 1115.0 655.0 Q 1115.0 647.0 1123.0 647.1 L 1155.0 647.5" fill="none" stroke="#6f4b8a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-web)"/>
+<path d="M 1105.0 765.0 L 1125.0 765.0 Q 1130.0 765.0 1130.0 770.0 L 1130.0 770.0 Q 1130.0 775.0 1135.0 775.0 L 1155.0 775.0" fill="none" stroke="#6f4b8a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-web)"/>
+<path d="M 1105.0 802.5 L 1114.0 802.8 Q 1122.0 803.0 1122.0 811.0 L 1122.0 912.0 Q 1122.0 920.0 1130.0 920.0 L 1155.0 920.0" fill="none" stroke="#6f4b8a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-web)"/>
+<path d="M 1105.0 747.0 L 1132.0 747.0 Q 1140.0 747.0 1140.0 739.0 L 1140.0 402.5 Q 1140.0 395.0 1147.5 395.0 L 1155.0 395.0" fill="none" stroke="#6f4b8a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-web)"/>
+<path d="M 1105.0 832.5 L 1140.0 832.9 Q 1148.0 833.0 1148.0 841.0 L 1148.0 1062.5 Q 1148.0 1066.0 1151.5 1066.0 L 1155.0 1066.0" fill="none" stroke="#6f4b8a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-web)"/>
+<path d="M 875.0 592.5 L 1117.0 592.0 Q 1125.0 592.0 1125.0 584.0 L 1125.0 299.0 Q 1125.0 291.0 1133.0 291.1 L 1155.0 291.5" fill="none" stroke="#2b5d92" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-blue)"/>
+<path d="M 1105.0 592.5 L 1127.0 592.1 Q 1135.0 592.0 1135.0 584.0 L 1135.0 275.0 Q 1135.0 267.0 1143.0 266.9 L 1155.0 266.8" fill="none" stroke="#2b5d92" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-blue)"/>
+<path d="M 1105.0 314.5 L 1107.5 314.8 Q 1110.0 315.0 1110.0 317.5 L 1110.0 514.0 Q 1110.0 522.0 1118.0 522.1 L 1155.0 522.5" fill="none" stroke="#6f4b8a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-web)"/>
+<path d="M 372.5 1125.0 L 372.2 1129.5 Q 372.0 1134.0 367.5 1134.0 L 272.5 1134.0 Q 267.0 1134.0 267.2 1139.5 L 267.5 1145.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 425.0 1212.5 L 428.5 1212.2 Q 432.0 1212.0 432.0 1208.5 L 432.0 985.0 Q 432.0 981.0 436.0 981.0 L 440.0 981.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 278.0 1145.0 L 278.0 1140.0 Q 278.0 1135.0 283.0 1135.0 L 647.0 1135.0 Q 655.0 1135.0 655.0 1127.0 L 655.0 1095.0 Q 655.0 1090.0 660.0 1090.0 L 665.0 1090.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 650.0 1017.0 L 653.5 1017.0 Q 657.0 1017.0 657.0 1013.5 L 657.0 994.0 Q 657.0 990.0 661.0 990.0 L 665.0 990.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 650.0 1071.0 L 655.5 1071.0 Q 657.0 1071.0 657.0 1069.5 L 657.0 1069.5 Q 657.0 1068.0 658.5 1067.9 L 665.0 1067.5" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 770.0 1035.0 L 770.0 1045.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 545.0 1125.0 L 545.0 1145.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 618.5 1125.0 L 618.2 1131.5 Q 618.0 1138.0 624.5 1138.0 L 766.5 1138.0 Q 770.0 1138.0 770.0 1141.5 L 770.0 1145.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 650.0 1212.5 L 655.0 1212.2 Q 660.0 1212.0 660.0 1207.0 L 660.0 1024.5 Q 660.0 1022.0 662.5 1021.8 L 665.0 1021.5" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 890.0 1044.0 L 886.0 1044.0 Q 882.0 1044.0 882.0 1048.0 L 882.0 1133.0 Q 882.0 1141.0 874.0 1141.0 L 647.0 1141.0 Q 639.0 1141.0 639.0 1133.0 L 639.0 1125.2 Q 639.0 1125.0 639.2 1125.0 L 639.5 1125.0" fill="none" stroke="#0e7568" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ar-teal)"/>
+<path d="M 440.0 954.0 L 438.0 954.0 Q 436.0 954.0 436.0 956.0 L 436.0 1310.0 Q 436.0 1318.0 428.0 1318.0 L 328.0 1318.0 Q 320.0 1318.0 320.0 1326.0 L 320.0 1355.0" fill="none" stroke="#8a7f6a" stroke-width="1.5" stroke-dasharray="5 5" stroke-linejoin="round" marker-end="url(#ar-muted)" marker-start="url(#ar-muted)"/>
+<path d="M 882.2 855.0 L 882.0 1310.0 Q 882.0 1318.0 874.0 1318.0 L 553.0 1318.0 Q 545.0 1318.0 545.0 1326.0 L 545.0 1355.0" fill="none" stroke="#8a7f6a" stroke-width="1.5" stroke-dasharray="5 5" stroke-linejoin="round" marker-end="url(#ar-muted)" marker-start="url(#ar-muted)"/>
+<rect x="200.0" y="105.0" width="915.0" height="285.0" rx="3" fill="none" stroke="#22303f" stroke-width="1.1" stroke-dasharray="7 6"/>
+<rect x="207.0" y="107.0" width="222.8" height="17" fill="#f4eddd"/>
+<text x="213.0" y="120.0" font-family="DejaVu Sans Mono, monospace" font-size="9.0" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="0.6">INTERFACES — REPL · REST · TELEGRAM</text>
+<rect x="909.0" y="107.0" width="196.0" height="17" fill="#f4eddd"/>
+<text x="1099.0" y="120.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="end" letter-spacing="0.6">3 entry points · same Orchestrator</text>
+<rect x="200.0" y="405.0" width="915.0" height="480.0" rx="3" fill="none" stroke="#bd3f1d" stroke-width="1.1" stroke-dasharray="7 6"/>
+<rect x="207.0" y="407.0" width="355.2" height="17" fill="#f4eddd"/>
+<text x="213.0" y="420.0" font-family="DejaVu Sans Mono, monospace" font-size="9.0" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="0.6">ORCHESTRATION — one writer · three control layers · tools</text>
+<rect x="887.3" y="407.0" width="217.7" height="17" fill="#f4eddd"/>
+<text x="1099.0" y="420.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="end" letter-spacing="0.6">the only code path that mutates memory</text>
+<rect x="200.0" y="900.0" width="915.0" height="390.0" rx="3" fill="none" stroke="#0e7568" stroke-width="1.1" stroke-dasharray="7 6"/>
+<rect x="207.0" y="902.0" width="385.4" height="17" fill="#f4eddd"/>
+<text x="213.0" y="915.0" font-family="DejaVu Sans Mono, monospace" font-size="9.0" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="0.6">MEMORY SUBSYSTEM — STM + LTM + semantic search + introspection</text>
+<rect x="946.9" y="902.0" width="158.1" height="17" fill="#f4eddd"/>
+<text x="1099.0" y="915.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="end" letter-spacing="0.6">semantic → overlap fallback</text>
+<rect x="200.0" y="1315.0" width="915.0" height="130.0" rx="3" fill="none" stroke="#8a7f6a" stroke-width="1.1" stroke-dasharray="7 6"/>
+<rect x="207.0" y="1317.0" width="90.3" height="17" fill="#f4eddd"/>
+<text x="213.0" y="1330.0" font-family="DejaVu Sans Mono, monospace" font-size="9.0" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="0.6">DURABLE STATE</text>
+<rect x="919.8" y="1317.0" width="185.2" height="17" fill="#f4eddd"/>
+<text x="1099.0" y="1330.0" font-family="DejaVu Sans Mono, monospace" font-size="8.4" font-weight="400" fill="#5a6672" text-anchor="end" letter-spacing="0.6">per user or tenant/org partition</text>
+<rect x="215.0" y="130.0" width="270.0" height="100.0" rx="2" fill="#f0e4c8" stroke="#22303f" stroke-width="1.3"/>
+<circle cx="235.0" cy="152.0" r="5.6" fill="none" stroke="#22303f" stroke-width="1.3"/>
+<path d="M 226.0 168.0 Q 235.0 158.0 244.0 168.0" fill="none" stroke="#22303f" stroke-width="1.3"/>
+<text x="255.0" y="149.0" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.1">PERSON</text>
+<text x="227.0" y="186.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2" font-weight="700" fill="#22303f" text-anchor="start">Developer / Operator</text>
+<text x="227.0" y="199.0" font-family="DejaVu Sans Mono, monospace" font-size="8.3" font-weight="400" fill="#5a6672" text-anchor="start">shell · uv · pytest</text>
+<text x="227.0" y="212.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">REPL · config.yaml · offline tests</text>
+<text x="227.0" y="223.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">starts any of the three entry points</text>
+<rect x="525.0" y="130.0" width="270.0" height="100.0" rx="2" fill="#f0e4c8" stroke="#22303f" stroke-width="1.3"/>
+<circle cx="545.0" cy="152.0" r="5.6" fill="none" stroke="#22303f" stroke-width="1.3"/>
+<path d="M 536.0 168.0 Q 545.0 158.0 554.0 168.0" fill="none" stroke="#22303f" stroke-width="1.3"/>
+<text x="565.0" y="149.0" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.1">PERSON</text>
+<text x="537.0" y="186.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2" font-weight="700" fill="#22303f" text-anchor="start">API Consumer / Onyx</text>
+<text x="537.0" y="199.0" font-family="DejaVu Sans Mono, monospace" font-size="8.3" font-weight="400" fill="#5a6672" text-anchor="start">HTTPS :8010 · SSE</text>
+<text x="537.0" y="212.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">X-Agemem-User-ID · Tenant-ID</text>
+<text x="537.0" y="223.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">REST v1 + streaming chat</text>
+<rect x="835.0" y="130.0" width="270.0" height="100.0" rx="2" fill="#f0e4c8" stroke="#22303f" stroke-width="1.3"/>
+<circle cx="855.0" cy="152.0" r="5.6" fill="none" stroke="#22303f" stroke-width="1.3"/>
+<path d="M 846.0 168.0 Q 855.0 158.0 864.0 168.0" fill="none" stroke="#22303f" stroke-width="1.3"/>
+<text x="875.0" y="149.0" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.1">PERSON</text>
+<text x="847.0" y="186.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2" font-weight="700" fill="#22303f" text-anchor="start">Telegram User</text>
+<text x="847.0" y="199.0" font-family="DejaVu Sans Mono, monospace" font-size="8.3" font-weight="400" fill="#5a6672" text-anchor="start">Telegram app</text>
+<text x="847.0" y="212.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">messages · photos · documents</text>
+<text x="847.0" y="223.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">streamed replies · /ingest</text>
+<rect x="215.0" y="252.0" width="270.0" height="125.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="215.0" y="252.0" width="270.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="225.0" y="266.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">ENTRYPOINT</text>
+<text x="225.0" y="293.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">CLI REPL</text>
+<text x="225.0" y="307.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">main.py · Rich · prompt_toolkit</text>
+<text x="225.0" y="323.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">build() → chat() turn loop</text>
+<text x="225.0" y="334.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">/help /tools /memory /stats /forget</text>
+<text x="225.0" y="346.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">token streaming · trace inspection</text>
+<rect x="525.0" y="252.0" width="270.0" height="125.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="525.0" y="252.0" width="270.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="535.0" y="266.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">ENTRYPOINT</text>
+<text x="535.0" y="293.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">FastAPI API</text>
+<text x="535.0" y="307.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">api/app.py · uvicorn :8010</text>
+<text x="535.0" y="323.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">chat · stream · tenant/chat (v1)</text>
+<text x="535.0" y="334.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">documents · retrieval · embed · quick</text>
+<text x="535.0" y="346.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">serves /ui · per-user LRU 50</text>
+<rect x="835.0" y="252.0" width="270.0" height="125.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="835.0" y="252.0" width="270.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="845.0" y="266.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">ENTRYPOINT</text>
+<text x="845.0" y="293.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Telegram Bot</text>
+<text x="845.0" y="307.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">python-telegram-bot · polling / webhook</text>
+<text x="845.0" y="323.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">REST + SSE client of the API</text>
+<text x="845.0" y="334.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">photos → multimodal · files → /ingest</text>
+<text x="845.0" y="346.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">allowed_user_ids allow-list</text>
+<rect x="215.0" y="430.0" width="890.0" height="68.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="215.0" y="430.0" width="890.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="225.0" y="444.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">ASSEMBLY</text>
+<text x="1095.0" y="444.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="end" letter-spacing="0.9">one Orchestrator per user or tenant/org</text>
+<text x="225.0" y="471.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Orchestrator Factory</text>
+<text x="225.0" y="485.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">core/factory.py · core/yaml_config.py · build() / from_yaml() / from_config()</text>
+<rect x="215.0" y="510.0" width="210.0" height="165.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="215.0" y="510.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="225.0" y="524.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">CONTROL · LOOP</text>
+<text x="225.0" y="551.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">MemoryTriggerEngine</text>
+<text x="225.0" y="565.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">triggers/memory_trigger_engine.py</text>
+<text x="225.0" y="581.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">process_turn(turn, score, reply)</text>
+<text x="225.0" y="592.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">evaluate R1–R4 → ordered ops</text>
+<text x="225.0" y="604.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">FILTER · SUMMARY on STM</text>
+<text x="225.0" y="616.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">ADD · UPDATE · DELETE on LTM</text>
+<text x="225.0" y="628.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">report: rules · ops · stats</text>
+<rect x="440.0" y="510.0" width="210.0" height="165.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="440.0" y="510.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="450.0" y="524.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">CONTROL · PURE</text>
+<text x="450.0" y="551.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">SystemRules</text>
+<text x="450.0" y="565.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">triggers/system_rules.py · pure</text>
+<text x="450.0" y="581.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">R1 util ≥ 75% → SUMMARY</text>
+<text x="450.0" y="592.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">R2 util ≥ 90% → FILTER+SUMMARY</text>
+<text x="450.0" y="604.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">R3 every 5 turns → agent review</text>
+<text x="450.0" y="616.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">R4 score ≥ 0.8 → skip cadence</text>
+<text x="450.0" y="628.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">R5 enum only · no decay check</text>
+<rect x="665.0" y="510.0" width="210.0" height="165.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="665.0" y="510.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="675.0" y="524.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">CONTROL · LLM</text>
+<text x="675.0" y="551.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">MemoryAgent</text>
+<text x="675.0" y="565.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">agents/memory_agent.py</text>
+<text x="675.0" y="581.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">review(messages, LTM sample)</text>
+<text x="675.0" y="592.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">JSON: LTM ops · relevance</text>
+<text x="675.0" y="604.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">summarise_context() = STM fn</text>
+<text x="675.0" y="616.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">never raises → empty decision</text>
+<rect x="890.0" y="510.0" width="215.0" height="165.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="890.0" y="510.0" width="215.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="900.0" y="524.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">CONTROL · LLM</text>
+<text x="900.0" y="551.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">LearningScorer</text>
+<text x="900.0" y="565.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">agents/learning_scorer.py</text>
+<text x="900.0" y="581.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">collect() → 0–1 score + quote</text>
+<text x="900.0" y="592.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">cadence: every 3 turns</text>
+<text x="900.0" y="604.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">score feeds ≥0.65 promotion</text>
+<text x="900.0" y="616.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">fallback client = main LLM</text>
+<rect x="215.0" y="705.0" width="600.0" height="150.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="215.0" y="705.0" width="600.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="225.0" y="719.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">CONTAINER</text>
+<text x="805.0" y="719.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#bd3f1d" text-anchor="end" letter-spacing="0.9">sole writer of STM + LTM</text>
+<text x="225.0" y="746.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Orchestrator</text>
+<text x="225.0" y="760.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">agents/orchestrator.py · the only writer</text>
+<text x="225.0" y="776.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">force_fit() before every LLM call</text>
+<text x="225.0" y="787.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">turn start · each tool iteration · post-turn</text>
+<text x="225.0" y="799.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">RETRIEVE · skill hints · 30-step tool loop</text>
+<text x="225.0" y="811.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">LoopGuard dedup · explicit memory commands</text>
+<text x="225.0" y="823.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">applies every MemoryOpResult</text>
+<rect x="830.0" y="705.0" width="275.0" height="150.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="830.0" y="705.0" width="275.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="840.0" y="719.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">TOOLS</text>
+<text x="840.0" y="746.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">ToolExecutor</text>
+<text x="840.0" y="760.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">agents/tool_executor.py</text>
+<text x="840.0" y="776.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">34 tools · 5 modules</text>
+<text x="840.0" y="787.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">web · corpus · introspection</text>
+<text x="840.0" y="799.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">persistence · browser · email</text>
+<text x="840.0" y="811.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">force_memory_persistence → LTM</text>
+<rect x="215.0" y="945.0" width="210.0" height="180.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="215.0" y="945.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="225.0" y="959.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · STM</text>
+<text x="225.0" y="986.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">STMContext</text>
+<text x="225.0" y="1000.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">memory/stm_context.py · stm.json</text>
+<text x="225.0" y="1016.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">RETRIEVE · SUMMARY · FILTER</text>
+<text x="225.0" y="1027.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">force_fit: filter → summary → drop</text>
+<text x="225.0" y="1039.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">pinned system prompt is immortal</text>
+<text x="225.0" y="1051.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">pin LTM if similarity ≥ 0.75</text>
+<text x="225.0" y="1063.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">evict if relevance ≤ 0.30</text>
+<text x="225.0" y="1075.5" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">min 4 msgs · cap 9,000 (yaml 6,000)</text>
+<rect x="440.0" y="945.0" width="210.0" height="180.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="440.0" y="945.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="450.0" y="959.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · LTM</text>
+<text x="450.0" y="986.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">LTMStore</text>
+<text x="450.0" y="1000.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">memory/ltm_store.py · ltm_store.json</text>
+<text x="450.0" y="1016.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">ADD · UPDATE · DELETE · SEARCH</text>
+<text x="450.0" y="1027.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">dedup: cosine 0.92 / Jaccard 0.70</text>
+<text x="450.0" y="1039.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">prune at 500k · entry max 5k chars</text>
+<text x="450.0" y="1051.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">two-stage retrieve · learning score</text>
+<text x="450.0" y="1063.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">query expansion (opt-in)</text>
+<text x="450.0" y="1075.5" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">RLock · write-through sqlite</text>
+<rect x="665.0" y="945.0" width="210.0" height="90.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="665.0" y="945.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="675.0" y="959.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · INDEX</text>
+<text x="675.0" y="986.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Vector index</text>
+<text x="675.0" y="1000.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">memory/vector_index.py · sqlite-vec</text>
+<text x="675.0" y="1016.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">vec0 ltm_vec_index · migrations</text>
+<text x="675.0" y="1027.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">cosine · exact · 1024 dims</text>
+<rect x="665.0" y="1045.0" width="210.0" height="90.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="665.0" y="1045.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="675.0" y="1059.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · MODEL</text>
+<text x="675.0" y="1086.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">EmbeddingModule</text>
+<text x="675.0" y="1100.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">memory/embedding.py · Qwen3</text>
+<text x="675.0" y="1116.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">Qwen3-Embedding-0.6B</text>
+<text x="675.0" y="1127.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">1024-dim · normalized · cached</text>
+<rect x="890.0" y="945.0" width="215.0" height="180.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="890.0" y="945.0" width="215.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="900.0" y="959.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · SELF-MGMT</text>
+<text x="900.0" y="986.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Introspection toolkit</text>
+<text x="900.0" y="1000.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">memory/ltm_introspection*.py</text>
+<text x="900.0" y="1016.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">T1 drift · confidence · readiness</text>
+<text x="900.0" y="1027.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">T2 paraphrase · trigger retrieval</text>
+<text x="900.0" y="1039.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">T3 validate · refine · compress</text>
+<text x="900.0" y="1051.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">T4 log decision · suggest strategy</text>
+<text x="900.0" y="1063.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">T5 assess / force / validate persist</text>
+<text x="900.0" y="1075.5" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">11 advertised tools · session state</text>
+<rect x="215.0" y="1145.0" width="210.0" height="135.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="215.0" y="1145.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="225.0" y="1159.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · RETRIEVAL</text>
+<text x="225.0" y="1186.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">ContextAwareRetriever</text>
+<text x="225.0" y="1200.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">memory/context_retrieval.py</text>
+<text x="225.0" y="1216.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">window 0.50 / 0.30 / 0.15 / 0.05</text>
+<text x="225.0" y="1227.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">min similarity 0.65 · top_k 5</text>
+<text x="225.0" y="1239.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">fallback → query-only search</text>
+<rect x="440.0" y="1145.0" width="210.0" height="135.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="440.0" y="1145.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="450.0" y="1159.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · RETRIEVAL</text>
+<text x="450.0" y="1186.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Retrieval pipeline</text>
+<text x="450.0" y="1200.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">memory/retrieval.py</text>
+<text x="450.0" y="1216.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">broad pass top_k × 3</text>
+<text x="450.0" y="1227.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">rerank 0.5 sim + 0.3 recency</text>
+<text x="450.0" y="1239.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">+ 0.2 learning_score</text>
+<text x="450.0" y="1251.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">recency exp(-age_days · 0.01)</text>
+<rect x="665.0" y="1145.0" width="210.0" height="135.0" rx="2" fill="#fbf6ea" stroke="#22303f" stroke-width="1.3"/>
+<rect x="665.0" y="1145.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#22303f" stroke-width="1.3"/>
+<text x="675.0" y="1159.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.25">MEMORY · OPT-IN</text>
+<text x="675.0" y="1186.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">QueryExpander</text>
+<text x="675.0" y="1200.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">tools/query_expansion.py</text>
+<text x="675.0" y="1216.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">ENABLE_QUERY_EXPANSION = false</text>
+<text x="675.0" y="1227.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">3 variants · LLM + regex fallback</text>
+<text x="675.0" y="1239.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">acronym dict · NER hints</text>
+<rect x="890.0" y="1145.0" width="215.0" height="135.0" rx="2" fill="#f0e4c8" stroke="#a96f14" stroke-width="1.3"/>
+<rect x="890.0" y="1145.0" width="215.0" height="22.0" rx="2" fill="#ece3cd" stroke="#a96f14" stroke-width="1.3"/>
+<text x="900.0" y="1159.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#a96f14" text-anchor="start" letter-spacing="1.25">CONTRACTS</text>
+<text x="900.0" y="1186.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Contracts &amp; thresholds</text>
+<text x="900.0" y="1200.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">core/types.py · core/config.py</text>
+<text x="900.0" y="1216.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">MemoryEntry · ContextMessage</text>
+<text x="900.0" y="1227.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">LearningFeedback · MemoryOpResult</text>
+<text x="900.0" y="1239.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">MemoryOp · TriggerKind</text>
+<text x="900.0" y="1251.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">AgememConfig (single source)</text>
+<rect x="215.0" y="1355.0" width="210.0" height="90.0" rx="2" fill="#ddeae4" stroke="#0e7568" stroke-width="1.3"/>
+<rect x="215.0" y="1355.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#0e7568" stroke-width="1.3"/>
+<text x="225.0" y="1369.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#0e7568" text-anchor="start" letter-spacing="1.25">VOLUME</text>
+<text x="225.0" y="1395.0" font-family="DejaVu Sans Mono, monospace" font-size="11.4" font-weight="700" fill="#22303f" text-anchor="start">agent_memory/</text>
+<text x="225.0" y="1408.0" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">per user / tenant / org</text>
+<text x="225.0" y="1422.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">ltm_store.json · stm_context.json</text>
+<text x="225.0" y="1432.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">ltm_semantic.db (sqlite-vec)</text>
+<rect x="440.0" y="1355.0" width="210.0" height="90.0" rx="2" fill="#ddeae4" stroke="#0e7568" stroke-width="1.3"/>
+<rect x="440.0" y="1355.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#0e7568" stroke-width="1.3"/>
+<text x="450.0" y="1369.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#0e7568" text-anchor="start" letter-spacing="1.25">VOLUME</text>
+<text x="450.0" y="1395.0" font-family="DejaVu Sans Mono, monospace" font-size="11.4" font-weight="700" fill="#22303f" text-anchor="start">corpus/</text>
+<text x="450.0" y="1408.0" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">documents + skill frontmatter</text>
+<text x="450.0" y="1422.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">PDF/DOCX → markdown · entities</text>
+<text x="450.0" y="1432.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">corpus/users · corpus/tenants</text>
+<rect x="665.0" y="1355.0" width="210.0" height="90.0" rx="2" fill="#ddeae4" stroke="#0e7568" stroke-width="1.3"/>
+<rect x="665.0" y="1355.0" width="210.0" height="22.0" rx="2" fill="#ece3cd" stroke="#0e7568" stroke-width="1.3"/>
+<text x="675.0" y="1369.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#0e7568" text-anchor="start" letter-spacing="1.25">HOST FILES</text>
+<text x="675.0" y="1395.0" font-family="DejaVu Sans Mono, monospace" font-size="11.4" font-weight="700" fill="#22303f" text-anchor="start">config + registries</text>
+<text x="675.0" y="1408.0" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">yaml · prompts · tenants</text>
+<text x="675.0" y="1422.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">config.yaml · .env</text>
+<text x="675.0" y="1432.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">prompts/*.md · tenant.yaml</text>
+<rect x="890.0" y="1355.0" width="215.0" height="90.0" rx="2" fill="#ddeae4" stroke="#0e7568" stroke-width="1.3"/>
+<rect x="890.0" y="1355.0" width="215.0" height="22.0" rx="2" fill="#ece3cd" stroke="#0e7568" stroke-width="1.3"/>
+<text x="900.0" y="1369.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#0e7568" text-anchor="start" letter-spacing="1.25">VOLUME</text>
+<text x="900.0" y="1395.0" font-family="DejaVu Sans Mono, monospace" font-size="11.4" font-weight="700" fill="#22303f" text-anchor="start">logs/ + model cache</text>
+<text x="900.0" y="1408.0" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">core/tracing.py · HF cache</text>
+<text x="900.0" y="1422.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">debug.log · seeds.jsonl</text>
+<text x="900.0" y="1432.6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="8.8" font-weight="400" fill="#22303f" text-anchor="start">~/.cache/agemem/models</text>
+<rect x="1155.0" y="130.0" width="415.0" height="190.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="130.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="144.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">EXTERNAL / MODEL</text>
+<text x="1165.0" y="171.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Model providers</text>
+<text x="1165.0" y="185.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">OpenRouter · OpenAI-compatible · HTTPS</text>
+<text x="1165.0" y="201.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">main model: chat + tool calls</text>
+<text x="1165.0" y="212.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">scorer + memory-agent models</text>
+<text x="1165.0" y="224.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">API key from .env / config.yaml</text>
+<text x="1165.0" y="236.7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">scorer falls back to main LLM</text>
+<rect x="1155.0" y="340.0" width="415.0" height="110.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="340.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="354.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">EXTERNAL / TOOL</text>
+<text x="1165.0" y="381.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Chromium (Playwright)</text>
+<text x="1165.0" y="395.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">playwright · CDP :9222</text>
+<text x="1165.0" y="411.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">navigate · click · type · scroll</text>
+<text x="1165.0" y="422.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">read_page · screenshot · close</text>
+<rect x="1155.0" y="470.0" width="415.0" height="105.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="470.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="484.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">EXTERNAL / CHAT</text>
+<text x="1165.0" y="511.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Telegram Bot API</text>
+<text x="1165.0" y="525.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">HTTPS · long polling / webhook</text>
+<text x="1165.0" y="541.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">updates → bot · replies</text>
+<text x="1165.0" y="552.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">polling or webhook</text>
+<rect x="1155.0" y="595.0" width="415.0" height="105.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="595.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="609.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">EXTERNAL / MAIL</text>
+<text x="1165.0" y="636.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">IONOS IMAP / SMTP</text>
+<text x="1165.0" y="650.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">imap:993 · smtp:587 · TLS</text>
+<text x="1165.0" y="666.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">read · send · reply · folders</text>
+<text x="1165.0" y="677.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">UID fetch · sent mail</text>
+<rect x="1155.0" y="720.0" width="415.0" height="110.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="720.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="734.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">EXTERNAL / WEB</text>
+<text x="1165.0" y="761.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Open web</text>
+<text x="1165.0" y="775.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">fetch_url · HTTPS allow-list</text>
+<text x="1165.0" y="791.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">only URLs seen in conversation</text>
+<text x="1165.0" y="802.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">private-IP + homograph checks</text>
+<text x="1165.0" y="814.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">HTML → sanitized text</text>
+<rect x="1155.0" y="850.0" width="415.0" height="140.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="850.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="864.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">EXTERNAL / SEARCH</text>
+<text x="1165.0" y="891.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">uWOT Search Service</text>
+<text x="1165.0" y="905.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">localhost:8001 · /api/v1/search</text>
+<text x="1165.0" y="921.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">web_search backend</text>
+<text x="1165.0" y="932.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">UWOT_SEARCH_ENABLED gate</text>
+<text x="1165.0" y="944.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">60 s timeout → error marker</text>
+<rect x="1155.0" y="1010.0" width="415.0" height="140.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="1010.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="1024.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">EXTERNAL / INGEST</text>
+<text x="1165.0" y="1051.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Docling + GLiNER</text>
+<text x="1165.0" y="1065.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">local model cache · ingest/</text>
+<text x="1165.0" y="1081.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">PDF · DOCX · images → markdown</text>
+<text x="1165.0" y="1092.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">GLiNER entities → frontmatter</text>
+<text x="1165.0" y="1104.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">post-processor filters entities</text>
+<rect x="1155.0" y="1170.0" width="415.0" height="140.0" rx="2" fill="#e0e8ef" stroke="#2b5d92" stroke-width="1.3"/>
+<rect x="1155.0" y="1170.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#2b5d92" stroke-width="1.3"/>
+<text x="1165.0" y="1184.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#2b5d92" text-anchor="start" letter-spacing="1.25">OPS / EXTERNAL</text>
+<text x="1165.0" y="1211.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Deployment &amp; backup</text>
+<text x="1165.0" y="1225.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">infra/ · systemd · nginx</text>
+<text x="1165.0" y="1241.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">agemem.service · 2 uvicorn</text>
+<text x="1165.0" y="1252.9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.3" font-weight="400" fill="#22303f" text-anchor="start">nginx.site · backup.sh · upgrade.sh</text>
+<rect x="1155.0" y="1330.0" width="415.0" height="115.0" rx="2" fill="#fbf6ea" stroke="#bd3f1d" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="1155.0" y="1330.0" width="415.0" height="22.0" rx="2" fill="#ece3cd" stroke="#bd3f1d" stroke-width="1.3" stroke-dasharray="4 4"/>
+<text x="1165.0" y="1344.5" font-family="DejaVu Sans Mono, monospace" font-size="7.6" font-weight="400" fill="#bd3f1d" text-anchor="start" letter-spacing="1.1">NOT WIRED · DOC DRIFT</text>
+<text x="1165.0" y="1371.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.6" font-weight="700" fill="#22303f" text-anchor="start">Not wired / doc drift</text>
+<text x="1165.0" y="1385.0" font-family="DejaVu Sans Mono, monospace" font-size="8.5" font-weight="400" fill="#5a6672" text-anchor="start">verified against HEAD, not docs</text>
+<text x="1165.0" y="1401.0" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">semantic corpus search = keyword</text>
+<text x="1165.0" y="1412.4" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">tracing is file-based, not OTel</text>
+<text x="1165.0" y="1423.8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">docs: 17 tools · code: 34</text>
+<text x="1165.0" y="1435.2" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.0" font-weight="400" fill="#22303f" text-anchor="start">R5 enum + idle trigger unused</text>
+<rect x="334.2" y="233.8" width="31.7" height="14.2" rx="2" fill="#f4eddd" stroke="#22303f" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="339.2" y="243.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#22303f" text-anchor="start">REPL</text>
+<rect x="641.4" y="233.8" width="37.1" height="14.2" rx="2" fill="#f4eddd" stroke="#22303f" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="646.4" y="243.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#22303f" text-anchor="start">HTTPS</text>
+<rect x="943.3" y="233.8" width="53.4" height="14.2" rx="2" fill="#f4eddd" stroke="#22303f" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="948.3" y="243.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#22303f" text-anchor="start">Telegram</text>
+<rect x="801.9" y="272.8" width="26.3" height="14.2" rx="2" fill="#f4eddd" stroke="#22303f" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="806.9" y="282.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#22303f" text-anchor="start">SSE</text>
+<rect x="330.0" y="861.8" width="118.4" height="14.2" rx="2" fill="#f4eddd" stroke="#bd3f1d" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="335.0" y="871.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#bd3f1d" text-anchor="start">force_fit · retrieve</text>
+<rect x="555.0" y="861.8" width="75.1" height="14.2" rx="2" fill="#f4eddd" stroke="#bd3f1d" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="560.0" y="871.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#bd3f1d" text-anchor="start">search · add</text>
+<rect x="196.0" y="919.8" width="48.0" height="14.2" rx="2" fill="#f4eddd" stroke="#bd3f1d" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="201.0" y="929.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#bd3f1d" text-anchor="start">STM ops</text>
+<rect x="340.0" y="925.8" width="48.0" height="14.2" rx="2" fill="#f4eddd" stroke="#bd3f1d" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="345.0" y="935.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#bd3f1d" text-anchor="start">LTM ops</text>
+<rect x="700.0" y="857.8" width="140.1" height="14.2" rx="2" fill="#f4eddd" stroke="#bd3f1d" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="705.0" y="867.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#bd3f1d" text-anchor="start">force_memory_persistence</text>
+<rect x="345.6" y="1327.8" width="20.8" height="14.2" rx="2" fill="#f4eddd" stroke="#8a7f6a" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="350.6" y="1337.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#8a7f6a" text-anchor="start">rw</text>
+<rect x="507.5" y="1327.8" width="75.1" height="14.2" rx="2" fill="#f4eddd" stroke="#8a7f6a" stroke-opacity="0.35" stroke-width="0.8"/>
+<text x="512.5" y="1337.4" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#8a7f6a" text-anchor="start">corpus tools</text>
+<text x="40.0" y="1470.0" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.4">TURN LIFECYCLE</text>
+<text x="40.0" y="1482.0" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">1 force_fit at turn start · 2 explicit-memory check · 3 context-aware LTM search (top_k 5) · 4 skill hints · 5 tool loop (force_fit before every LLM call, LoopGuard dedup, max 30)</text>
+<text x="40.0" y="1492.8" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">6 force_fit after the assistant response · 7 background LearningScorer.collect() + MemoryTriggerEngine.process_turn() · 8 persist STM + trace</text>
+<text x="40.0" y="1502.0" font-family="DejaVu Sans Mono, monospace" font-size="8.6" font-weight="400" fill="#5a6672" text-anchor="start" letter-spacing="1.4">THREE LAYERS, ONE WRITER</text>
+<text x="40.0" y="1514.0" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">R1–R4 are pure functions · R5 is an enum stub · MemoryAgent returns decisions · LearningScorer returns 0–1 · only the Orchestrator applies mutations</text>
+<text x="40.0" y="1524.8" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">Pressure: ≥75% SUMMARY · ≥90% FILTER + hard-drop · pin 0.75 · evict ≤0.30 · promote 0.65 · dedup 0.92 / 0.70 · review 5 · spike 0.8 · STM saves each turn, LTM JSON+vec each mutation</text>
+<text x="40.0" y="1535.6" font-family="DejaVu Sans Mono, monospace" font-size="8.1" font-weight="400" fill="#5a6672" text-anchor="start">Excluded by request: Prezzario-Articoli-2026* and the prezzario search/analysis scripts (memory/prezziari_search.py, scripts/prezziario_*).</text>
+<text x="40.0" y="1544.0" font-family="DejaVu Sans Mono, monospace" font-size="7.8" font-weight="400" fill="#5a6672" text-anchor="start">Sources: agents/{orchestrator,memory_agent,learning_scorer,tool_executor,llm_client}.py · memory/{stm_context,ltm_store,vector_index,embedding,context_retrieval,retrieval,ltm_introspection*}.py ·</text>
+<text x="40.0" y="1554.0" font-family="DejaVu Sans Mono, monospace" font-size="7.8" font-weight="400" fill="#5a6672" text-anchor="start">triggers/{system_rules,memory_trigger_engine}.py · core/{config,types,factory,yaml_config,tracing}.py · api/app.py + api/v1/* · tgbot/* · tools/* · ingest/* · skills/* · prompts/* · tenants/*</text>
+<text x="1560.0" y="1554.0" font-family="DejaVu Sans Mono, monospace" font-size="7.8" font-weight="400" fill="#5a6672" text-anchor="end">docs/diagrams/c4_containers.py · generated SVG</text>
+</svg>
+</body>
+</html>

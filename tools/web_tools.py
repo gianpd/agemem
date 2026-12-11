@@ -1,10 +1,9 @@
 """
 Web-related tool implementations.
 
-Tools for web search, file writing, and browser automation.
+Tools for web fetching, file writing, and browser automation.
 """
 
-import json
 import logging
 import httpx
 import re
@@ -12,17 +11,12 @@ import unicodedata
 import socket
 import ipaddress
 import asyncio
-import time
 from pathlib import Path
 from typing import Optional, Set, List
 from urllib.parse import urlparse, urlunparse
-from dataclasses import dataclass
 from bs4 import BeautifulSoup, Comment
 
 from core.config import (
-    UWOT_SEARCH_ENABLED,
-    UWOT_SEARCH_SERVICE_URL,
-    UWOT_SEARCH_TIMEOUT,
     FETCH_ONLY_MENTIONED_URLS,
     FETCH_ALLOW_LOCALHOST,
 )
@@ -91,40 +85,20 @@ tool_definitions = [
     {
         "type": "function",
         "function": {
-            "name": "web_search",
-            "description": (
-                "Search the web for current information. Returns top results with title, URL, snippet. "
-                "Use 3-5 distinct queries per topic to get comprehensive coverage. "
-                "Results are capped at 4000 chars. "
-                "RESEARCH MODE: this is your primary source — call before read_document or grep_corpus."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query":       {"type": "string",  "description": "Search query string."},
-                    "num_results": {"type": "integer", "description": "Number of results (default 5, max 10)."}
-                },
-                "required": ["query"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "fetch_url",
             "description": (
                 "Fetch content from a URL. SECURITY RESTRICTED: Only fetches URLs that appeared "
-                "in previous web_search results, user messages, or tool/skills outputs in this conversation. "
+                "in previous search results, user messages, or tool/skills outputs in this conversation. "
                 "HTTPS only. Content is sanitized to prevent prompt injection. "
                 "Returns text content for HTML/JSON/API responses, or saves binary files (PDFs) to disk. "
-                "Max 500KB. Use this AFTER web_search to retrieve full paper content or API data."
+                "Max 500KB. Use this AFTER mcp__uwot__search_web to retrieve full paper content or API data."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "url": {
                         "type": "string",
-                        "description": "URL to fetch. Must be from conversation context (web_search results, previous tool outputs, skills, or user messages). HTTPS only."
+                        "description": "URL to fetch. Must be from conversation context (search results, previous tool outputs, skills, or user messages). HTTPS only."
                     },
                     "max_length": {
                         "type": "integer",
@@ -620,8 +594,8 @@ def validate_url_for_fetch(url: str, require_context: bool = True) -> tuple[bool
         return False, (
             "URL not found in conversation context. "
             "For security, fetch_url can only access URLs that appeared in: "
-            "(1) previous web_search results, (2) user messages, or (3) previous tool outputs. "
-            "Use web_search first to discover URLs, then fetch_url to retrieve content."
+            "(1) previous search results, (2) user messages, or (3) previous tool outputs. "
+            "Use mcp__uwot__search_web first to discover URLs, then fetch_url to retrieve content."
         ), None
 
     # Reconstruct normalized URL without fragment (HIGH-1: HashJack prevention)
@@ -869,127 +843,9 @@ def format_web_search_results(
     # Register URLs from search results for fetch_url validation
     if urls_found:
         _conversation_urls.update(urls_found)
-        logger.info(f"[web_search] Registered {len(urls_found)} URLs for fetch_url context")
+        logger.info(f"[web_search_results] Registered {len(urls_found)} URLs for fetch_url context")
 
     return result_text
-
-
-async def web_search(
-    query: str,
-    num_results: int = 10,
-    enable_scrape: bool = True,
-    scrape_count: int = 3,
-    language: str = "en",
-) -> str:
-    """
-    Search the web using the uWOT Search Service.
-    
-    This function integrates with the uWOT search_web tool from the agent service,
-    which enables DB persistence of retrieved context via session_id + db_session.
-    
-    Args:
-        query: The search query string
-        num_results: Maximum number of results (1-50, default 10)
-        enable_scrape: Whether to scrape top results for content (default True)
-        scrape_count: Number of results to scrape (1-10, default 3)
-        language: Language code for results (default 'en')
-        
-    Returns:
-        Formatted search results with titles, URLs, snippets, and optionally scraped content.
-    """
-    if not UWOT_SEARCH_ENABLED:
-        return (
-            "[WEB SEARCH DISABLED] Set UWOT_SEARCH_ENABLED=true to enable web search. "
-            "The uWOT Search Service must be running and accessible."
-        )
-    
-    # Ensure num_results is int
-    try:
-        num_results = int(num_results)
-    except (TypeError, ValueError):
-        num_results = 10
-    
-    # Clamp values
-    num_results = max(1, min(50, num_results))
-    scrape_count = max(1, min(10, scrape_count))
-    
-    logger.info(f"[web_search] Searching: '{query}' (num_results={num_results}, scrape={enable_scrape})")
-
-    payload = {
-        "query": query,
-        "num_results": num_results,
-        "enable_scrape": enable_scrape,
-        "scrape_count": scrape_count,
-        "language": language,
-        "region": "wt-wt",
-        "safesearch": "moderate",
-        "enable_cache": True,
-    }
-    
-    try:
-        async with httpx.AsyncClient(timeout=UWOT_SEARCH_TIMEOUT) as client:
-            response = await client.post(
-                f"{UWOT_SEARCH_SERVICE_URL}/api/v1/search",
-                json=payload,
-                headers={"Content-Type": "application/json"},
-            )
-            
-            if response.status_code != 200:
-                error_msg = f"Search service returned {response.status_code}: {response.text[:200]}"
-                logger.error(f"[web_search] {error_msg}")
-                return f"[WEB SEARCH ERROR] {error_msg}"
-            
-            data = response.json()
-            
-        # Extract results and format using shared function
-        results = data.get("results", [])
-        logger.info(f"[web_search] Found {len(results)} results for '{query}' (via direct HTTP)")
-        return format_web_search_results(query, results, enable_scrape)
-        
-    except httpx.ConnectError as e:
-        error_msg = f"Cannot connect to uWOT Search Service at {UWOT_SEARCH_SERVICE_URL}"
-        logger.error(f"[web_search] {error_msg}: {e}")
-        return (
-            f"[WEB SEARCH ERROR] {error_msg}.\n"
-            f"Ensure the search service is running: docker-compose up search"
-        )
-    except httpx.TimeoutException:
-        error_msg = f"Timeout connecting to uWOT Search Service at {UWOT_SEARCH_SERVICE_URL}"
-        logger.error(f"[web_search] {error_msg}")
-        return f"[WEB SEARCH ERROR] {error_msg}"
-    except Exception as e:
-        logger.error(f"[web_search] Unexpected error: {e}")
-        return f"[WEB SEARCH ERROR] {e}"
-
-
-async def web_search_tool(
-    query: str,
-    num_results: int = 5
-) -> str:
-    """
-    Wrapper for web_search to maintain compatibility with existing tool interface.
-    
-    Integrates with the uWOT search_web tool for DB persistence of retrieved context.
-    
-    Args:
-        query: The search query string
-        num_results: Number of results (default 5, max 10 for tool interface)
-        
-    Returns:
-        Formatted search results.
-    """
-    # Clamp num_results for tool interface (max 10)
-    num_results = min(max(1, num_results), 10)
-    
-    return await web_search(
-        query=query,
-        num_results=num_results,
-        enable_scrape=True,
-        scrape_count=3,
-        language="en",
-    )
-
-
 def fetch_url_tool(
     url: str,
     max_length: int = 10000,
@@ -1006,7 +862,7 @@ def fetch_url_tool(
     - Size limits (500KB max)
 
     Args:
-        url: URL to fetch. Must be from web_search results or user messages.
+        url: URL to fetch. Must be from search results or user messages.
         max_length: Maximum characters to return (default 10000, max 50000).
         save_path: Optional: save binary content (PDFs) to this path.
 

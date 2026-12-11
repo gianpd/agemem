@@ -39,13 +39,12 @@ def _make_config_yaml(email_enabled: bool, tools_email: bool | None = None) -> P
         },
         "learning_scorer": {"enabled": False},
         "tools": {
-            "web_search": False,
+            "web": False,
             "browser": False,
             "corpus": False,
             "introspection": False,
         },
         "memory": {"persist_dir": "agent_memory", "stm_token_limit": 6000},
-        "search": {"uwot_enabled": False},
         "browser": {},
         "email": {
             "enabled": email_enabled,

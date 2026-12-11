@@ -33,7 +33,7 @@ You never ask "what model is production using?" because the answer is in the fil
 | Commit to git | No (secrets) | Yes (structure + non-secret defaults) |
 | Nested structure | No (flat keys) | Yes (hierarchical sections) |
 | Type safety | No (strings only) | No (YAML scalars), but we enforce types in the parser |
-| Tool configuration | Awful (`TOOLS_WEB_SEARCH=true`) | Clean (`tools: { web_search: true }`) |
+| Tool configuration | Awful (`TOOLS_WEB_SEARCH=true`) | Clean (`tools: { web: true }`) |
 | Multi-model setup | Ugly prefixes | Natural sections (`llm:`, `learning_scorer:`) |
 | Onboard a new dev | Read 40 env vars | Read one file with comments |
 
@@ -146,7 +146,7 @@ learning_scorer:
 
 # ── Tool Flags ─────────────────────────────────────────
 tools:
-  web_search: true
+  web: true
   browser: false
   corpus: true
   introspection: true
@@ -197,7 +197,7 @@ class LLMSection:
 
 @dataclass
 class ToolsSection:
-    web_search: bool = True
+    web: bool = True
     browser: bool = False
     corpus: bool = True
     email: bool = False

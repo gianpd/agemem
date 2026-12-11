@@ -48,7 +48,7 @@ from typing import Any, Optional
 # ── Debug log content limits ────────────────────────────────────────────────
 # Message content (system/user/assistant) is logged IN FULL by default so the
 # debug log is usable for distillation. Tool RESULTS are capped by default
-# because web_search / fetch_url / read_document can return 20KB+ payloads.
+# because fetch_url / MCP scrape / read_document can return 20KB+ payloads.
 # Override via env: AGEMEM_DEBUG_MESSAGE_MAX / AGEMEM_DEBUG_TOOL_RESULT_MAX
 # (set to 0 / "none" / "full" for unbounded).
 def _resolve_log_limit(env_var: str, default: Optional[int]) -> Optional[int]:
@@ -206,7 +206,7 @@ _INTROSPECTION_TOOLS = {
     "validate_ltm_relevance", "refine_retrieval_target",
     "log_retrieval_decision",
 }
-_EXTERNAL_TOOLS = {"web_search", "fetch_url", "write_file"}
+_EXTERNAL_TOOLS = {"fetch_url", "write_file"}
 _BROWSER_TOOLS = {
     "browser_navigate", "browser_click", "browser_scroll",
     "browser_type", "browser_press", "browser_read_page",
@@ -223,7 +223,9 @@ def _map_seed_domain(tool_calls: list[dict]) -> str:
     has_error_recovery = False
     for i, tc in enumerate(tool_calls):
         name = tc.get("name", "")
-        if name in _CORPUS_TOOLS:
+        if name.startswith("mcp__"):
+            categories.add("EXTERNAL")
+        elif name in _CORPUS_TOOLS:
             categories.add("CORPUS")
         elif name in _PERSISTENCE_TOOLS:
             categories.add("PERSISTENCE")
@@ -260,7 +262,9 @@ def _estimate_seed_difficulty(tool_calls: list[dict], user_message: str) -> int:
     has_errors = False
     for tc in tool_calls:
         name = tc.get("name", "")
-        if name in _CORPUS_TOOLS:
+        if name.startswith("mcp__"):
+            categories.add("EXTERNAL")
+        elif name in _CORPUS_TOOLS:
             categories.add("CORPUS")
         elif name in _PERSISTENCE_TOOLS:
             categories.add("PERSISTENCE")

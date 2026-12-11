@@ -390,7 +390,7 @@ class Orchestrator:
         Execute a tool by name - delegates to ToolExecutor.
 
         Currently supported:
-        - web_search: Search the web for current information
+        - mcp__<server>__<tool>: Tools from the operator-managed MCP catalog
         - fetch_url: Fetch content from a URL (HTML, JSON, PDF, etc.)
         - write_file: Write content to a file
         - ingest_document: Ingest a markdown file into the corpus

@@ -256,8 +256,8 @@ List tools available to the agent in this session.
 {
   "tools": [
     {
-      "name": "web_search",
-      "description": "Search the web for current information."
+      "name": "mcp__uwot__search_web",
+      "description": "Search the web and return ranked results (title, URL, snippet)."
     },
     {
       "name": "grep_corpus",
@@ -880,7 +880,7 @@ The server is configured via `config.yaml` (or the `AGEMEM_CONFIG` env var). Key
 | `server.cors_origins` | `["*"]` | CORS allowed origins |
 | `memory.stm_token_limit` | `6000` | Max tokens in short-term memory |
 | `memory.enable_semantic_search` | `true` | Enable vector embeddings for LTM search |
-| `tools.web_search` | `true` | Enable web search and URL fetching |
+| `tools.web` | `true` | Enable web fetch/write tools (search is `mcp__uwot__search_web`) |
 | `tools.corpus` | `true` | Enable document corpus tools |
 | `tools.browser` | `false` | Enable browser automation tools |
 | `tools.introspection` | `true` | Enable LTM self-management tools |

@@ -72,7 +72,7 @@ For each major item, decompose into constituent materials and classify their sup
 **Process:**
 1. Parse each item description for material keywords (cemento, acciaio, laterizio, etc.)
 2. Use **CUDASO skill** to get verified current prices for Italian construction materials
-3. If CUDASO data unavailable, use `web_search` for current market prices
+3. If CUDASO data unavailable, use `mcp__uwot__search_web` for current market prices
 4. Apply first-principles reasoning when exact matches unavailable (e.g., price steel rebar as function of raw steel + processing)
 
 ### Step 3 — Assess Execution Complexity

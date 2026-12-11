@@ -1,0 +1,86 @@
+# ─────────────────────────────────────────────────────────────
+# Agemem — run locale su llama.cpp (LFM3-1.7B-Q8_0, GPU)
+#
+#   llama-server: http://127.0.0.1:8095   (alias "lfm3", -ngl 99, -c 16384)
+#   agemem API  : http://127.0.0.1:8089
+#
+# Avvio:
+#   AGEMEM_CONFIG=config.lfm3.yaml .venv/bin/python -m api.app
+# ─────────────────────────────────────────────────────────────
+
+server:
+  host: "127.0.0.1"
+  port: 8089
+  cors_origins: ["*"]
+  reload: false
+
+llm:
+  base_url: "http://127.0.0.1:8095"
+  model: "lfm3"
+  max_tokens: 2048
+  temperature: 0.3
+  api_key: "not-needed"
+  timeout: 600.0
+
+learning_scorer:
+  enabled: true
+  base_url: "http://127.0.0.1:8095"   # tutto in locale, nessuna chiamata esterna
+  model: "lfm3"
+  api_key: "not-needed"
+  max_tokens: 512
+  temperature: 0.1
+
+tools:
+  web: true
+  browser: false
+  corpus: true
+  introspection: true
+  email: true
+
+memory:
+  # separata da "agent_memory" (usata dall'istanza su :8011): evita due
+  # scrittori concorrenti su LTM/STM
+  persist_dir: "agent_memory_lfm3"
+  # deve stare in -c 16384/slot insieme alla generazione (max_tokens 2048)
+  stm_token_limit: 8000
+
+  enable_semantic_search: true
+  semantic_embedding_model: "Qwen/Qwen3-Embedding-0.6B"
+  semantic_embedding_dim: 1024
+
+  enable_query_expansion: false
+  query_expansion_n_variants: 3
+
+  learning_score_prompt_every_n: 3
+  trigger_every_n_turns: 5
+
+  ltm_dedup_threshold: 0.7
+
+mcp:
+  enabled: true
+  catalog: "mcp_servers/catalog.yaml"
+
+browser:
+  cdp_endpoint: ""
+  connect_over_cdp: false
+
+tenants:
+  enabled: true
+  dir: "tenants"
+  max_per_registry: 50
+
+telegram:
+  bot_token: null
+  mode: "polling"
+  api_base: "http://localhost:8089/api/v1"
+  streaming_enabled: true
+  allowed_user_ids: []
+
+email:
+  enabled: true
+  address: null
+  password: null
+  imap_host: "imap.ionos.com"
+  imap_port: 993
+  smtp_host: "smtp.ionos.com"
+  smtp_port: 587

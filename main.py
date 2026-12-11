@@ -30,8 +30,6 @@ Deprecated (still supported for backward compatibility):
     LLAMA_TEMPERATURE   Use BASE_TEMPERATURE instead
 
 Other settings:
-    WEB_SEARCH_MAX_RESULTS  default: 5
-    TOOL_RESULT_MAX_CHARS   default: 4000
     PERSIST_DIR             default: agent_memory  (for LTM + STM storage)
 
 Notes on persistence:
@@ -91,8 +89,6 @@ BASE_URL = get_env_with_fallback("BASE_URL", "LLAMA_HOST", "http://localhost:808
 BASE_MODEL = get_env_with_fallback("BASE_MODEL", "LLAMA_MODEL", "Qwen3.5-9B-UD-Q4_K_XL.gguf")
 BASE_MAX_TOKENS = int(get_env_with_fallback("BASE_MAX_TOKENS", "LLAMA_MAX_TOKENS", "2048"))
 BASE_TEMPERATURE = float(get_env_with_fallback("BASE_TEMPERATURE", "LLAMA_TEMPERATURE", "0.2"))
-WEB_SEARCH_MAX_RESULTS = int(os.getenv("WEB_SEARCH_MAX_RESULTS", "5"))
-TOOL_RESULT_MAX_CHARS = int(os.getenv("TOOL_RESULT_MAX_CHARS", "4000"))
 
 # Persistence directory - MUST be consistent between LTM and STM
 # Both memories use this directory:
@@ -124,31 +120,8 @@ TRACE_RETENTION_DAYS = int(os.getenv("TRACE_RETENTION_DAYS", "30"))
 from agents.orchestrator import Orchestrator
 
 
-# ── Tool Definitions ─────────────────────────────────────────────────────────
-
-WEB_SEARCH_TOOL_SCHEMA = {
-    "type": "function",
-    "function": {
-        "name": "web_search",
-        "description": (
-            "Search the web for current information. Returns top results with title, URL, and snippet. "
-            "Use this when the user asks about current events, news, or information that may not be "
-            "in your training data. Results are capped at {} characters.".format(TOOL_RESULT_MAX_CHARS)
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "Search query string."},
-                "num_results": {"type": "integer", "description": f"Number of results (default {WEB_SEARCH_MAX_RESULTS}, max 10)."}
-            },
-            "required": ["query"]
-        }
-    }
-}
-
 # Import all tool definitions
 from tools.corpus import tool_definitions as CORPUS_TOOL_DEFINITIONS
-from tools.web_tools import tool_definitions as WEB_TOOL_DEFINITIONS
 from memory import introspection_tool_definitions
 
 # ── Build Orchestrator ───────────────────────────────────────────────────────
@@ -404,7 +377,7 @@ def print_tools(orch: Orchestrator):
 
     console.print("""
 [dim]Use these tools by mentioning them in your message:[/dim]
-  "Search the web for Python tutorials"  → uses web_search
+  "Search the web for Python tutorials"  → uses mcp__uwot__search_web
   "List all documents"                   → uses list_documents
   "Write this to output.txt"             → uses write_file
 """)

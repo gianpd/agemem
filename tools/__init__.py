@@ -2,7 +2,7 @@
 tools package for AgeMem agent.
 
 This package provides various tools for the agent including:
-- Web search and fetch tools (web_tools.py)
+- Web fetch and file tools (web_tools.py)
 - Browser automation tools (browser_tools.py)
 - Corpus/document management tools (corpus.py)
 - Email client tools (email_tools.py)
@@ -26,11 +26,10 @@ from .corpus import (
 from .query_expansion import QueryExpander
 
 # Lazy imports for web_tools and email_tools to avoid dependency issues
-# Use: from tools.web_tools import web_search
+# Use: from tools.web_tools import fetch_url
 def __getattr__(name):
     """Lazy load web_tools and email_tools to avoid heavy dependencies on import."""
     web_exports = {
-        'web_search',
         'fetch_url',
         'fetch_url_tool',
         'write_file',
@@ -90,7 +89,6 @@ def __getattr__(name):
 
 __all__ = [
     # Web tools (lazy loaded)
-    "web_search",
     "fetch_url",
     "fetch_url_tool",
     "write_file",

@@ -54,7 +54,7 @@ class LearningScorerSection:
 
 @dataclass
 class ToolsSection:
-    web_search: bool = True
+    web: bool = True  # fetch_url + write_file (search is the MCP uwot catalog)
     browser: bool = True
     corpus: bool = True
     introspection: bool = True
@@ -76,12 +76,9 @@ class MemorySection:
 
 
 @dataclass
-class SearchSection:
-    uwot_enabled: bool = True
-    uwot_service_url: str = "http://localhost:8001"
-    uwot_api_key: Optional[str] = None
-    fetch_only_mentioned_urls: bool = True
-    web_search_max_results: int = 5
+class McpSection:
+    enabled: bool = False
+    catalog: str = "mcp_servers/catalog.yaml"
 
 
 @dataclass
@@ -110,7 +107,7 @@ class AgememYAMLConfig:
     learning_scorer: LearningScorerSection = field(default_factory=LearningScorerSection)
     tools: ToolsSection = field(default_factory=ToolsSection)
     memory: MemorySection = field(default_factory=MemorySection)
-    search: SearchSection = field(default_factory=SearchSection)
+    mcp: McpSection = field(default_factory=McpSection)
     browser: BrowserSection = field(default_factory=BrowserSection)
     email: EmailSection = field(default_factory=EmailSection)
 
@@ -215,7 +212,8 @@ def _parse_learning_scorer(raw: dict[str, Any]) -> LearningScorerSection:
 def _parse_tools(raw: dict[str, Any]) -> ToolsSection:
     s = raw.get("tools", {})
     return ToolsSection(
-        web_search=s.get("web_search", True),
+        # `web_search` is the pre-MCP key; accept it for existing tenant files.
+        web=s.get("web", s.get("web_search", True)),
         browser=s.get("browser", True),
         corpus=s.get("corpus", True),
         introspection=s.get("introspection", True),
@@ -239,14 +237,11 @@ def _parse_memory(raw: dict[str, Any]) -> MemorySection:
     )
 
 
-def _parse_search(raw: dict[str, Any]) -> SearchSection:
-    s = raw.get("search", {})
-    return SearchSection(
-        uwot_enabled=_resolve_bool(s.get("uwot_enabled"), "UWOT_SEARCH_ENABLED", True),
-        uwot_service_url=_resolve_str(s.get("uwot_service_url"), "UWOT_SEARCH_SERVICE_URL", "http://localhost:8001"),
-        uwot_api_key=_resolve_optional_str(s.get("uwot_api_key"), "UWOT_API_KEY"),
-        fetch_only_mentioned_urls=_resolve_bool(s.get("fetch_only_mentioned_urls"), "FETCH_ONLY_MENTIONED_URLS", True),
-        web_search_max_results=_resolve_int(s.get("web_search_max_results"), "WEB_SEARCH_MAX_RESULTS", 5),
+def _parse_mcp(raw: dict[str, Any]) -> McpSection:
+    s = raw.get("mcp", {}) or {}
+    return McpSection(
+        enabled=_resolve_bool(s.get("enabled"), "MCP_ENABLED", False),
+        catalog=_resolve_str(s.get("catalog"), "MCP_CATALOG", "mcp_servers/catalog.yaml"),
     )
 
 
@@ -320,7 +315,7 @@ def load_config(path: Optional[Path] = None) -> AgememYAMLConfig:
         learning_scorer=_parse_learning_scorer(raw),
         tools=_parse_tools(raw),
         memory=_parse_memory(raw),
-        search=_parse_search(raw),
+        mcp=_parse_mcp(raw),
         browser=_parse_browser(raw),
         email=_parse_email(raw),
     )
@@ -378,6 +373,8 @@ def to_config_overrides(cfg: AgememYAMLConfig) -> dict[str, Any]:
         "LEARNING_SCORER_BASE_URL": cfg.learning_scorer.base_url,
         "LEARNING_SCORER_MODEL": cfg.learning_scorer.model,
         "LEARNING_SCORER_API_KEY": cfg.learning_scorer.api_key or "",
+        "MCP_ENABLED": cfg.mcp.enabled,
+        "MCP_CATALOG": cfg.mcp.catalog,
     }
     return overrides
 
@@ -391,7 +388,7 @@ def merge_tool_config(global_tools: ToolsSection, tenant_overrides: dict[str, bo
         return global_tools
 
     merged = ToolsSection(
-        web_search=tenant_overrides.get("web_search", global_tools.web_search),
+        web=tenant_overrides.get("web", tenant_overrides.get("web_search", global_tools.web)),
         browser=tenant_overrides.get("browser", global_tools.browser),
         corpus=tenant_overrides.get("corpus", global_tools.corpus),
         introspection=tenant_overrides.get("introspection", global_tools.introspection),
@@ -412,13 +409,19 @@ def resolve_tool_list(cfg: AgememYAMLConfig) -> list[dict]:
         from memory import introspection_tool_definitions
         result.extend(introspection_tool_definitions)
 
-    if cfg.tools.web_search:
+    if cfg.tools.web:
         from tools.web_tools import tool_definitions as web_tools
         result.extend(web_tools)
 
     if cfg.tools.browser:
         from tools.browser_tools import tool_definitions as browser_tools
         result.extend(browser_tools)
+
+    # MCP tools come from the operator-managed catalog; loading it is local
+    # I/O only, so tool resolution stays offline and deterministic.
+    if cfg.mcp.enabled:
+        from tools.mcp_client import catalog_tool_definitions
+        result.extend(catalog_tool_definitions(cfg.mcp.catalog))
 
     # Email tools: enabled via either tools.email flag (explicit override)
     # or email.enabled section (the standard config.yaml path).

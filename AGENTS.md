@@ -122,6 +122,8 @@ All in `core/types.py`. Add fields at the end to avoid breaking serialized data.
 
 **Modifying retrieval scoring**: Keep semantic and overlap paths behaviorally aligned → T04 verifies ranking
 
+**Adding an MCP server**: edit `mcp_servers/catalog.yaml` (operator-reviewed tools; model names are `mcp__<server>__<tool>`), set the credential env named by `auth.env` (uwot → `UWOT_MCP_TOKEN`), keep `mcp.enabled: true` in `config.yaml`. Tool descriptions and schemas are never taken from the server's `tools/list`.
+
 ## Testing
 
 ```bash
@@ -133,6 +135,9 @@ pytest tests/ -v
 
 # Critical regression
 python -m unittest tests.test_agemem.TestOrchestrator.test_T20_double_overflow_guard -v
+
+# Live MCP e2e (network + UWOT_MCP_TOKEN; NOT part of the offline suite)
+.venv/bin/python scripts/e2e_mcp_uwot.py
 ```
 
 Key tests: T20 (double-boundary overflow), T19 (LTM promotion), T13-T15 (system rules).

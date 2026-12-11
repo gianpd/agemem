@@ -34,7 +34,7 @@ learning_scorer:
   temperature: 0.6
 
 tools:
-  web_search: true       # web_search + fetch_url
+  web: true               # fetch_url + write_file (search is mcp__uwot__search_web)
   browser: false          # browser_click, browser_scroll, etc.
   corpus: true           # list_documents, search_metadata, etc.
   introspection: true    # LTM self-management tools
@@ -60,12 +60,12 @@ memory:
   # LTM deduplication
   ltm_dedup_threshold: 0.7
 
-search:
-  uwot_enabled: true
-  uwot_service_url: "http://localhost:8001"
-  uwot_api_key: null     # → UWOT_API_KEY env
-  fetch_only_mentioned_urls: true
-  web_search_max_results: 5
+# Operator-managed MCP servers (catalog is committed and reviewed).
+# Tools reach the model as mcp__<server>__<tool>; credentials come from the
+# env var named in auth.env (uwot → UWOT_MCP_TOKEN).
+mcp:
+  enabled: true
+  catalog: "mcp_servers/catalog.yaml"
 
 browser:
   cdp_endpoint: ""       # e.g. "http://localhost:9222"

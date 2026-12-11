@@ -83,7 +83,7 @@ Orchestrator.chat()
 
 | Category | Tools |
 |----------|-------|
-| **EXTERNAL** | `web_search`, `fetch_url`, `write_file`, `read_file`, `list_files` |
+| **EXTERNAL** | `fetch_url`, `write_file`, `read_file`, `list_files` · MCP: `mcp__uwot__search_web`, `mcp__uwot__scrape_url` |
 | **CORPUS** | `list_documents`, `search_metadata`, `grep_corpus`, `read_document`, `read_lines` |
 | **INTROSPECTION** | `assess_conversation_drift`, `self_assess_confidence`, `validate_ltm_relevance`, `force_memory_persistence`, `validate_memory_commit` |
 | **BROWSER** | `browser_navigate`, `browser_screenshot` |

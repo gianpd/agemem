@@ -67,7 +67,8 @@ All mutations to LTM and STM go through `Orchestrator`. Every other component (r
 | `triggers/system_rules.py` | Pure function rule engine (R1-R5), no LLM calls, no side effects |
 | `triggers/memory_trigger_engine.py` | Deep module: rules + agent + execution in one `process_turn()` call |
 | `agents/orchestrator.py` | Turn lifecycle coordinator — the only place that writes to LTM/STM |
-| `agents/tool_executor.py` | Deep module: 17 tools across 4 categories (EXTERNAL, CORPUS, INTROSPECTION, PERSISTENCE) |
+| `agents/tool_executor.py` | Deep module: 17 built-in tools across 4 categories (EXTERNAL, CORPUS, INTROSPECTION, PERSISTENCE) + MCP catalog dispatch |
+| `tools/mcp_client.py` | MCP client over Streamable HTTP; operator catalog in `mcp_servers/catalog.yaml` (`mcp__<server>__<tool>`) |
 | `agents/llm_client.py` | OpenAI-compatible LLM wrapper |
 | `agents/response_handler.py` | Enhanced error recovery and validation |
 | `core/llm_factory.py` | LLMClient factory with OpenRouter/Ollama/llama.cpp detection |
@@ -172,10 +173,12 @@ Fallback path when semantic search is disabled: token-overlap search with Jaccar
 
 17 tools across 4 categories:
 
-- **EXTERNAL** (5): `web_search`, `fetch_url`, `write_file`, `read_file`, `list_files`
+- **EXTERNAL** (4): `fetch_url`, `write_file`, `read_file`, `list_files`
 - **CORPUS** (5): `list_documents`, `search_metadata`, `grep_corpus`, `read_document`, `read_lines`
 - **INTROSPECTION** (5): `assess_conversation_drift`, `self_assess_confidence`, `validate_ltm_relevance`, `force_memory_persistence`, `validate_memory_commit`
 - **BROWSER** (2): `browser_navigate`, `browser_screenshot`
+
+MCP catalog tools are opt-in (`mcp.enabled` in `config.yaml`, catalog in `mcp_servers/catalog.yaml`): currently `mcp__uwot__search_web` and `mcp__uwot__scrape_url`. Descriptions and schemas come from the committed catalog, never from the server's `tools/list`.
 
 ToolExecutor is a deep module: inject STM, LTM, LLM, config at construction; call `execute()` and get a `ToolResult`. LoopGuard prevents duplicate tool calls within a turn.
 

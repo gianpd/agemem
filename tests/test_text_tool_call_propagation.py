@@ -119,7 +119,7 @@ class TestTextToolCallPropagation:
         mock_openai_client = Mock()
         mock_response = Mock()
         mock_message = Mock()
-        mock_message.content = '{"tool": "web_search", "args": {"query": "test"}}'
+        mock_message.content = '{"tool": "mcp__uwot__search_web", "args": {"query": "test"}}'
         mock_message.tool_calls = None
 
         # Mock usage
@@ -136,7 +136,7 @@ class TestTextToolCallPropagation:
         tools = [{
             "type": "function",
             "function": {
-                "name": "web_search",
+                "name": "mcp__uwot__search_web",
                 "description": "Web search",
                 "parameters": {"type": "object", "properties": {}}
             }
@@ -169,10 +169,10 @@ class TestTextToolCallPropagation:
         Format 4 heuristic should reject JSON that looks like metadata, not tool calls.
 
         This tests the fix for Bug 1: aggressive text-based tool call detection.
-        JSON like {"web_search": {"description": "..."}} should NOT be detected as a tool call.
+        JSON like {"mcp__uwot__search_web": {"description": "..."}} should NOT be detected as a tool call.
         """
-        # This should NOT be detected as a tool call (it's metadata about web_search)
-        text = '{"web_search": {"description": "A tool for searching the web", "last_used": "2024-01-01"}}'
+        # This should NOT be detected as a tool call (it's metadata about mcp__uwot__search_web)
+        text = '{"mcp__uwot__search_web": {"description": "A tool for searching the web", "last_used": "2024-01-01"}}'
         calls = detect_text_tool_calls(text)
         assert len(calls) == 0
 
@@ -182,10 +182,10 @@ class TestTextToolCallPropagation:
         assert len(calls) == 0
 
         # But this SHOULD be detected (looks like actual tool arguments)
-        text = '{"web_search": {"query": "test search"}}'
+        text = '{"mcp__uwot__search_web": {"query": "test search"}}'
         calls = detect_text_tool_calls(text)
         assert len(calls) == 1
-        assert calls[0].function.name == "web_search"
+        assert calls[0].function.name == "mcp__uwot__search_web"
         assert calls[0].function.arguments == {"query": "test search"}
 
     def test_detect_text_tool_calls_strips_thinking_blocks(self):
@@ -195,16 +195,16 @@ class TestTextToolCallPropagation:
         This tests the fix for Bug 3: tool call detection in thinking blocks.
         """
         # Tool call inside thinking block should be ignored
-        text = '<think>{"web_search": {"query": "test"}}</think>Some actual response text.'
+        text = '<think>{"mcp__uwot__search_web": {"query": "test"}}</think>Some actual response text.'
         calls = detect_text_tool_calls(text)
         # The thinking block should be stripped, so no tool call should be found
         assert len(calls) == 0
 
         # Tool call outside thinking block should still be detected
-        text = '<think>Let me think...</think>{"web_search": {"query": "actual query"}}'
+        text = '<think>Let me think...</think>{"mcp__uwot__search_web": {"query": "actual query"}}'
         calls = detect_text_tool_calls(text)
         assert len(calls) == 1
-        assert calls[0].function.name == "web_search"
+        assert calls[0].function.name == "mcp__uwot__search_web"
 
     def test_malformed_native_tool_call_skipped(self):
         """

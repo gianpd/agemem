@@ -48,7 +48,7 @@ INTROSPECTION_TOOLS = {
 }
 
 EXTERNAL_TOOLS = {
-    "web_search", "fetch_url", "write_file",
+    "fetch_url", "write_file",
 }
 
 BROWSER_TOOLS = {
@@ -291,7 +291,9 @@ def get_tool_categories(tools: list[ToolCall]) -> set[str]:
     """Get the set of categories for tools used in a turn."""
     categories = set()
     for tc in tools:
-        if tc.name in CORPUS_TOOLS:
+        if tc.name.startswith("mcp__"):
+            categories.add("EXTERNAL")
+        elif tc.name in CORPUS_TOOLS:
             categories.add("CORPUS")
         elif tc.name in PERSISTENCE_TOOLS:
             categories.add("PERSISTENCE")

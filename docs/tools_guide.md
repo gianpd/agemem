@@ -12,7 +12,7 @@ External interaction tools for web access and file operations:
 
 | Tool Name | Purpose | Execution Model |
 |-----------|---------|-----------------|
-| `web_search` | Search web via uWOT search service | Async HTTP |
+| `mcp__uwot__search_web` | Search the web via the uwot MCP server | MCP (Streamable HTTP) |
 | `fetch_url` | Retrieve and sanitize web content | Async HTTP with security validation |
 | `write_file` | Persist content to filesystem | Synchronous |
 | `ingest_document` | Import documents into corpus | Synchronous with processing |
@@ -211,7 +211,7 @@ def parse_text_tool_call(text: str) -> TextToolCall | None:
 **Known Tool Registry:**
 ```python
 KNOWN_TOOL_NAMES = {
-    "web_search", "fetch_url", "write_file", "ingest_document",
+    "mcp__uwot__search_web", "mcp__uwot__scrape_url", "fetch_url", "write_file", "ingest_document",
     "list_documents", "search_metadata", "grep_corpus", "read_document", "read_lines"
 }
 ```
@@ -256,10 +256,13 @@ The `_execute_tool()` method routes to specific handlers:
 
 ```python
 def _execute_tool(self, name: str, arguments: dict) -> str:
-    # Web tools
-    if name == "web_search":
-        from tools.web_tools import web_search
-        return asyncio.run(web_search(query, num_results))
+    # MCP catalog tools (operator-managed in mcp_servers/catalog.yaml)
+    if name.startswith("mcp__"):
+        return self._execute_mcp(name, arguments)
+
+    if name == "fetch_url":
+        from tools.web_tools import fetch_url_tool
+        return fetch_url_tool(url, max_length)
 
     if name == "write_file":
         from tools.web_tools import write_file
@@ -452,10 +455,9 @@ Tool-related configuration in `AgememConfig`:
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `TOOL_RESULT_MAX_CHARS` | 4000 | Maximum characters in tool results |
 | `MAX_READ_LINES` | 75 | Maximum lines for `read_lines` tool |
-| `UWOT_SEARCH_ENABLED` | True | Enable web search functionality |
-| `UWOT_SEARCH_SERVICE_URL` | localhost:8001 | Search service endpoint |
+| `MCP_ENABLED` | False | Offer the operator-managed MCP catalog tools |
+| `MCP_CATALOG` | mcp_servers/catalog.yaml | MCP catalog path (relative to repo root) |
 | `FETCH_ONLY_MENTIONED_URLS` | True | Restrict URL fetching |
 
 ## 11. Security Architecture
@@ -499,7 +501,7 @@ The system expects the agent to produce tool requests in one of these formats:
     "id": "call_123",
     "type": "function",
     "function": {
-      "name": "web_search",
+      "name": "mcp__uwot__search_web",
       "arguments": "{\"query\": \"Python asyncio\", \"num_results\": 5}"
     }
   }]
@@ -508,7 +510,7 @@ The system expects the agent to produce tool requests in one of these formats:
 
 **Text-based (fallback):**
 ```json
-{"tool": "web_search", "args": {"query": "Python asyncio"}}
+{"tool": "mcp__uwot__search_web", "args": {"query": "Python asyncio"}}
 ```
 
 ### 12.2 Tool Response Handling

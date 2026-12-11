@@ -59,7 +59,7 @@ All references below come from root `AGENTS.md` / `CLAUDE.md` (and one from `REA
 | `tgbot/bot.py` | file | Telegram bot, polling (`run_polling` L223) or webhook (`run_webhook` L239). | OBSERVED | `main` L260. Reads `TELEGRAM_BOT_TOKEN`, **not** `BOT_TOKEN` as CLAUDE.md/README claim | OBSERVED (drift) | L65. |
 | `start_server.sh` | file | Start/stop API server; parses config.yaml; port default 8010. | OBSERVED | L38–42. |
 | `config.yaml` | config | API/LLM/learning-scorer/tools/memory/search/browser/tenants/telegram/email config. | OBSERVED | `server.port: 8010` L14; `tenants.max_per_registry: 50` L107. |
-| `.env` | config | Secrets & model overrides. | OBSERVED | Keys include `BASE_URL`, `API_KEY`, `OPENROUTER_API_KEY`, `UWOT_API_KEY`, `TELEGRAM_BOT_TOKEN`, `IONOS_*`; gitignored (`.gitignore` L4). |
+| `.env` | config | Secrets & model overrides. | OBSERVED | Keys include `BASE_URL`, `API_KEY`, `OPENROUTER_API_KEY`, `UWOT_MCP_TOKEN`, `TELEGRAM_BOT_TOKEN`, `IONOS_*`; gitignored (`.gitignore` L4). |
 | `agent_memory/tenants/{tenant_id}/{org_id}/` | dir | Isolated LTM+STM persistence per tenant/org. | OBSERVED | Dirs exist (e.g., `example-tenant/org_…`, `test-tenant/test-org`); path built in `api/v1/tenant_chat.py` L125. |
 | `corpus/tenants/{tenant_id}/{org_id}/` | dir | Isolated corpus docs per tenant/org. | OBSERVED | Dirs `agemem`, `mvp-workflow`, `test-tenant`, `downstream-tenant` under `corpus/tenants/`. |
 | `tests/test_agemem.py` | file | Core unittest suite w/ T-numbered tests. | OBSERVED | T02 L130, T04 L143, T12 L562, T13 L590/597/603, T14 L610/617, T15 L625/633, T19 L709, T20 L757. |
@@ -141,7 +141,7 @@ All references below come from root `AGENTS.md` / `CLAUDE.md` (and one from `REA
 
 - **Repo-side "skills":** `skills/manager.py` + `skills/loader.py` + `skills/grant-profitability/SKILL.md` (corpus-derived skills, keyword-triggered hint injection via `SkillManager`).
 - **Custom Claude artifacts:** `.claude/CLAUDE.md` (communication contract), `.claude/agents/test-writer.md` (subagent), `.claude/skills/` (5 local skills incl. karpathy-guidelines, refactor-with-tests, search, autonomous-supplier-entry, skill-trigger-fix, improve-codebase-architecture) — these are personal Claude Code config, not referenced by AGENTS.md/CLAUDE.md.
-- **Bot tools** (LLM-exposed `tool_definitions`): web 3 (`web_search`, `fetch_url`, `write_file`), corpus 6, email 6, browser 8, introspection 11 → 34 current definitions vs. the documented "17 tools in 4 categories" (doc drift — see §6). Tool toggles in `config.yaml` (`tools.*`) and per-tenant overrides (`tenants/*/tenant.yaml`).
+- **Bot tools** (LLM-exposed `tool_definitions`): web 2 (`fetch_url`, `write_file`) + MCP catalog tools (`mcp__uwot__search_web`, `mcp__uwot__scrape_url`), corpus 6, email 6, browser 8, introspection 11 → 35 current definitions (including the MCP catalog) vs. the documented "17 tools in 4 categories" (doc drift — see §6). Tool toggles in `config.yaml` (`tools.*`) and per-tenant overrides (`tenants/*/tenant.yaml`).
 - **External services (config/.env):** OpenRouter (scorer + main), local llama.cpp-style endpoint (`BASE_URL` default `localhost:8080`), uWOT search service (:8001), IONOS IMAP/SMTP, Alpha Vantage, Playwright CDP, sqlite-vec semantic DB, HF hub for the Qwen embedding model.
 - `tools/tool_registry.py` is an **empty placeholder** (0 bytes; docstring in `tools/__init__.py` says "reserved for future use").
 
@@ -157,7 +157,7 @@ All references below come from root `AGENTS.md` / `CLAUDE.md` (and one from `REA
 8. **LLM-factory claim "OpenRouter/Ollama/llama.cpp detection":** only OpenRouter-specific code observed; no Ollama string anywhere → partially unproven.
 9. **Paper citation (arXiv:2601.01885)** — external; offline-unverifiable (UNPROVEN).
 10. **Cosmetic:** CLAUDE.md "Key Modules" table repeats `memory/ltm_introspection.py` three times; CLAUDE.md's `LTM_DEDUP_OVERLAP_THRESHOLD` row is missing from its own threshold table but present in AGENTS.md (it exists in config at 0.7); AGENTS.md threshold row `STM_EVICT_THRESHOLD 0.30` note "FILTER candidate cutoff" matches `stm_context.filter` behavior — OK.
-11. **Duplicated module-level env config** in `core/config.py` (e.g., `UWOT_API_KEY` assigned twice, L76/L79) — harmless but sloppy; not doc-related.
+11. **Duplicated module-level env config** in `core/config.py` (historical: duplicated assignments; the uWOT REST constants are gone) — harmless but sloppy; not doc-related.
 
 ## 7. Summary
 

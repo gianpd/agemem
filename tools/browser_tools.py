@@ -452,7 +452,7 @@ tool_definitions = [
                 "properties": {
                     "url": {
                         "type": "string",
-                        "description": "URL to navigate to. Must be HTTPS. Should be from conversation context or web_search results."
+                        "description": "URL to navigate to. Must be HTTPS. Should be from conversation context or search results."
                     },
                     "action": {
                         "type": "string",

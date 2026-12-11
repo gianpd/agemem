@@ -18,7 +18,7 @@
 │  Dependencies:                                │           │
 │  ├─ LLM API (OpenRouter) — external          │           │
 │  ├─ Embedding model — local (~2 GB VRAM/RAM) │           │
-│  ├─ uwot search — optional, localhost:8001   │           │
+│  ├─ uwot MCP — search.doma.chat (HTTPS)      │           │
 │  └─ agent_memory/ — SQLite + JSON on disk    │           │
 │                                                         │
 └────────────────────────────────────────────────────────┘
@@ -90,7 +90,7 @@ API_KEY=sk-or-v1-your-openrouter-key
 OPENROUTER_API_KEY=sk-or-v1-your-openrouter-key
 ENABLE_SEMANTIC_SEARCH=true
 HF_HOME=/data/agemem/models
-UWOT_API_KEY=your-uwot-key
+UWOT_MCP_TOKEN=your-uwot-mcp-token
 # Optional: Telegram bot
 TELEGRAM_BOT_TOKEN=...
 ```
@@ -121,7 +121,7 @@ learning_scorer:
   temperature: 0.6
 
 tools:
-  web_search: true
+  web: true
   browser: false
   corpus: true
   introspection: true
@@ -139,10 +139,9 @@ memory:
   trigger_every_n_turns: 5
   ltm_dedup_threshold: 0.7
 
-search:
-  uwot_enabled: true
-  uwot_service_url: "http://localhost:8001"
-  uwot_api_key: null
+mcp:
+  enabled: true
+  catalog: "mcp_servers/catalog.yaml"
 
 tenants:
   enabled: true
