@@ -77,7 +77,6 @@ All mutations to LTM and STM go through `Orchestrator`. Every other component (r
 | `memory/ltm_introspection.py` | 5-tier agent self-management toolkit (drift, confidence, persistence) |
 | `memory/ltm_introspection_tools.py` | Tool implementations for introspection (assess, validate, force) |
 | `memory/ltm_introspection_types.py` | Type contracts for introspection operations |
-| `memory/prezziari_search.py` | Construction price-list search (Prezzario 2026) |
 | `tools/email_tools.py` | Email tools: read_inbox, send_email, reply_to_email |
 | `tools/browser_tools.py` | Browser automation tools (Playwright CDP) |
 | `tools/corpus.py` | Corpus management tools: list, search, grep, read |

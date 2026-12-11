@@ -346,7 +346,7 @@ systemctl restart agemem
 | Concern | Solution |
 |---------|----------|
 | **Concurrent requests** | Increase CX size, or run multiple uvicorn workers (`--workers 4`) |
-| **Embedding model RAM** | Offload to separate microservice (see `docs/spec-embed-microservice.md`) |
+| **Embedding model RAM** | Share one `EmbeddingModule` singleton across orchestrators (tenant registry) |
 | **SQLite write contention** | Already handled by `threading.RLock()` in LTMStore |
 | **Multi-region** | Deploy separate instances, keep LTM per-region or use shared Storage Box |
 | **High-volume tenants** | LRU registry caps at 50 concurrent orchestrators (configurable) |
